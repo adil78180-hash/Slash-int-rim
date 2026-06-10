@@ -1,0 +1,199 @@
+{
+  "app_name": "FlexiWork (Interim Agency App)",
+  "personality": "1 iOS-Native Clean",
+  "personality_one_liner": "A highly professional, trustworthy, and efficient workspace that puts gig opportunities and shift management immediately at the user's fingertips.",
+  "color": {
+    "light": {
+      "surface": "#F9FAFB",
+      "onSurface": "#111827",
+      "surfaceSecondary": "#FFFFFF",
+      "onSurfaceSecondary": "#1F2937",
+      "surfaceTertiary": "#F3F4F6",
+      "onSurfaceTertiary": "#374151",
+      "surfaceInverse": "#111827",
+      "onSurfaceInverse": "#F9FAFB",
+      "brand": "#0E7953",
+      "brandPrimary": "#0E7953",
+      "onBrandPrimary": "#FFFFFF",
+      "brandSecondary": "#D1FAE5",
+      "onBrandSecondary": "#064E3B",
+      "brandTertiary": "#A7F3D0",
+      "onBrandTertiary": "#064E3B",
+      "success": "#059669",
+      "onSuccess": "#FFFFFF",
+      "warning": "#EAB308",
+      "onWarning": "#FFFFFF",
+      "error": "#DC2626",
+      "onError": "#FFFFFF",
+      "info": "#4B5563",
+      "onInfo": "#FFFFFF",
+      "border": "#E5E7EB",
+      "borderStrong": "#D1D5DB",
+      "divider": "#F3F4F6"
+    },
+    "dark": {
+      "surface": "#090A0B",
+      "onSurface": "#F9FAFB",
+      "surfaceSecondary": "#141517",
+      "onSurfaceSecondary": "#F3F4F6",
+      "surfaceTertiary": "#1F2023",
+      "onSurfaceTertiary": "#D1D5DB",
+      "surfaceInverse": "#F9FAFB",
+      "onSurfaceInverse": "#111827",
+      "brand": "#10B981",
+      "brandPrimary": "#10B981",
+      "onBrandPrimary": "#022C22",
+      "brandSecondary": "#064E3B",
+      "onBrandSecondary": "#A7F3D0",
+      "brandTertiary": "#022C22",
+      "onBrandTertiary": "#34D399",
+      "success": "#10B981",
+      "onSuccess": "#022C22",
+      "warning": "#FBBF24",
+      "onWarning": "#451A03",
+      "error": "#EF4444",
+      "onError": "#450A0A",
+      "info": "#9CA3AF",
+      "onInfo": "#111827",
+      "border": "#272A2E",
+      "borderStrong": "#3F444A",
+      "divider": "#1F2023"
+    }
+  },
+  "typography": {
+    "displayFontFamily": "Plus Jakarta Sans",
+    "textFontFamily": "Plus Jakarta Sans",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous padding around content. Clear grouping of elements. Use iOS-native spacing rhythms with comfortable vertical padding.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": "1",
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": true,
+    "do's": [
+      "Use frosted glass overlay on bottom tab bar",
+      "Use glass on sticky headers over scrolling content",
+      "Use glass for featured mission cards sitting on photo backgrounds",
+      "Apply translucent base tint underneath glass for text readability"
+    ],
+    "dont's": [
+      "Do not apply glass to standard list rows",
+      "Do not apply glass to form fields",
+      "Do not over-stack glass surfaces"
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Auth / Role Selection",
+      "purpose": "Secure entry and role routing (Candidate or Company) using a clean minimal view.",
+      "states": {
+        "loading": "Centered spinner over solid surface.",
+        "empty": "N/A",
+        "error": "Inline text prompt."
+      },
+      "layout": "Minimal screen with brand wordmark. Clear vertical stack of two large touch targets (Candidate vs Company), followed by standard login inputs. Sticky CTA at the bottom."
+    },
+    {
+      "name": "Home (Dashboard)",
+      "purpose": "Dashboard-first approach showing active status, upcoming shifts, and quick actions.",
+      "states": {
+        "loading": "Skeleton UI for top widgets and list.",
+        "empty": "Illustration of an empty calendar, 'No upcoming shifts', CTA: 'Find Missions'.",
+        "error": "Readable error message 'Unable to load dashboard' + Retry button."
+      },
+      "layout": "Top section: Profile completeness badge or Earnings summary. Middle: 'Next Scheduled Mission' featured card. Bottom: Horizontal scrolling carousel of 'Recommended Missions' nearby. Generous margins (lg), clean dividers."
+    },
+    {
+      "name": "Missions Feed",
+      "purpose": "Discoverability hub with filter chips for location, dates, and sectors.",
+      "states": {
+        "loading": "List skeleton cards.",
+        "empty": "Illustration of search magnifying glass, 'No missions match your filters'.",
+        "error": "Readable error + Retry button."
+      },
+      "layout": "Sticky glass header with pinned horizontal scroll view for filter chips (Sectors: Hospitality, Logistics, etc.). Scrollable vertical feed of mission cards. Each card must have a minimum 56pt height and clear hierarchy."
+    },
+    {
+      "name": "Mission Detail",
+      "purpose": "Full context for a job shift with an anchored Apply/Book CTA.",
+      "states": {
+        "loading": "Centered spinner.",
+        "empty": "N/A",
+        "error": "Error loading mission details + Retry."
+      },
+      "layout": "Full-bleed hero image at the top with a vertical gradient scrim (transparent to surfaceInverse). Mission title and pay rate overlaid on the scrim. Below: Details (Dates, Location, Requirements) in single-column blocks. A sticky 'Apply Now' CTA sits above the bottom safe area in a glass container."
+    },
+    {
+      "name": "Profile",
+      "purpose": "Manage CV, skills, availability, and view history.",
+      "states": {
+        "loading": "Spinner.",
+        "empty": "N/A",
+        "error": "Error loading profile + Retry."
+      },
+      "layout": "Top section: Avatar and basic info on surfaceSecondary. Below: List menu for Skills, CV/Documents, Availability Calendar, and Booking History. Uses standard iOS-native list rhythm with chevrons."
+    }
+  ],
+  "images": {
+    "hero_restaurant": {
+      "url": "https://images.unsplash.com/photo-1572715376701-98568319fd0b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzd8MHwxfHNlYXJjaHwxfHxyZXN0YXVyYW50JTIwa2l0Y2hlbiUyMGNoZWZ8ZW58MHx8fHwxNzgxMTA5Mjg0fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Chef preparing food in a clean modern restaurant kitchen"
+    },
+    "hero_office": {
+      "url": "https://images.unsplash.com/photo-1535957998253-26ae1ef29506?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NjZ8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjBvZmZpY2UlMjBkZXNrfGVufDB8fHx8MTc4MTEwOTI4NHww&ixlib=rb-4.1.0&q=85",
+      "alt": "Professional office desk with modern equipment"
+    },
+    "hero_logistics": {
+      "url": "https://images.unsplash.com/photo-1714627798569-b3e36d409c4b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNzl8MHwxfHNlYXJjaHwxfHxmb3JrbGlmdCUyMHdhcmVob3VzZXxlbnwwfHx8fDE3ODExMDkyOTF8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Forklift parked inside an industrial warehouse"
+    },
+    "avatar_hr": {
+      "url": "https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTZ8MHwxfHNlYXJjaHwxfHxidXNpbmVzcyUyMHdvbWFuJTIwcHJvZmlsZSUyMGhlYWRzaG90fGVufDB8fHx8MTc4MTEwOTI5MXww&ixlib=rb-4.1.0&q=85",
+      "alt": "Professional HR manager headshot"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Follow 1 iOS-Native Clean personality: Use generous padding, clear grouping, and prioritize content over UI chrome.",
+    "Banned Colors STRICTLY ENFORCED: Do not use any shades of blue, purple, violet, indigo, or orange. Stick to the provided Emerald Green palette.",
+    "Implement the 'Dashboard-first' pattern for the Home screen as discovered during web research. Don't make the Home screen just a list of jobs; show active metrics (earnings, next shift).",
+    "Ensure 'Sticky Primary CTA' pattern is used on Mission Detail screens. The CTA must float above scrollable content with a glass or solid background.",
+    "For all images that feature text on top (like Mission Detail hero images), apply a mandatory vertical gradient scrim from transparent to >=70% surfaceInverse.",
+    "The app must support bilingual structures (French primarily) so leave enough space in UI elements for longer text strings (e.g., 'Candidater' instead of 'Apply').",
+    "Use Phosphor icons consistently with a single weight/style across the app.",
+    "No emojis in system UI."
+  ]
+}
