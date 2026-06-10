@@ -1042,186 +1042,33 @@ async def admin_export(kind: str):
 app.include_router(admin_router)
 
 
-# ---- Seed data ----
+# ---- Seed admin only ----
 async def seed_demo_data():
-    if await db.users.count_documents({}) > 0:
+    """Seed only the admin account if missing. No demo companies/candidates/missions."""
+    AT = chr(64)
+    admin_email = f"admin{AT}slash-interim.fr"
+    existing = await db.users.find_one({"email": admin_email})
+    if existing:
         return
     now = datetime.now(timezone.utc)
-    admin_id = str(uuid.uuid4())
-    company_id = str(uuid.uuid4())
-    company2_id = str(uuid.uuid4())
-    candidate_id = str(uuid.uuid4())
-
-    AT = chr(64)  # avoid email-obfuscation stripping the @ from source
-
-    users_to_seed = [
-        {
-            "id": admin_id,
-            "email": f"admin{AT}slash-interim.fr",
-            "hashed_password": hash_password("admin1234"),
-            "role": "admin",
-            "full_name": "Sophie Admin",
-            "company_name": "Slash Intérim",
-            "phone": "+33 1 00 00 00 00",
-            "city": "Paris",
-            "bio": "Gérante de l'agence",
-            "skills": [],
-            "sectors": [],
-            "active": True,
-            "created_at": now,
-        },
-        {
-            "id": company_id,
-            "email": f"contact1{AT}bistrot.fr",
-            "hashed_password": hash_password("demo1234"),
-            "role": "company",
-            "full_name": "Marie Dubois",
-            "company_name": "Le Bistrot Parisien",
-            "phone": "+33 1 23 45 67 89",
-            "city": "Paris",
-            "bio": "Restaurant traditionnel parisien",
-            "skills": [],
-            "sectors": ["Restauration"],
-            "active": True,
-            "created_at": now,
-        },
-        {
-            "id": company2_id,
-            "email": f"contact2{AT}logistock.fr",
-            "hashed_password": hash_password("demo1234"),
-            "role": "company",
-            "full_name": "Pierre Martin",
-            "company_name": "LogiStock SAS",
-            "phone": "+33 4 56 78 90 12",
-            "city": "Lyon",
-            "bio": "Plateforme logistique régionale",
-            "skills": [],
-            "sectors": ["Logistique"],
-            "active": True,
-            "created_at": now,
-        },
-        {
-            "id": candidate_id,
-            "email": f"lucas{AT}example.fr",
-            "hashed_password": hash_password("demo1234"),
-            "role": "candidate",
-            "full_name": "Lucas Bernard",
-            "company_name": None,
-            "phone": "+33 6 12 34 56 78",
-            "city": "Paris",
-            "bio": "Étudiant disponible weekends et soirées",
-            "skills": ["Service en salle", "Caisse", "CACES 3"],
-            "sectors": ["Restauration", "Logistique"],
-            "active": True,
-            "created_at": now,
-        },
-    ]
-    logger.info(f"Seeding {len(users_to_seed)} users...")
-    for idx, u in enumerate(users_to_seed):
-        try:
-            doc = dict(u)
-            res = await db.users.insert_one(doc)
-            logger.info(f"Seeded user {u['email']} (inserted_id={res.inserted_id})")
-        except Exception as e:
-            logger.warning(f"Seed user {u['email']} failed: {type(e).__name__}: {e}")
-
-    missions = [
-        {
-            "id": str(uuid.uuid4()),
-            "company_id": company_id,
-            "title": "Serveur en salle - Service du soir",
-            "sector": "Restauration",
-            "description": "Service en salle pour un restaurant traditionnel parisien. Accueil, prise de commandes, service à l'assiette. Tenue noire fournie.",
-            "location": "Paris 11ème",
-            "start_date": now + timedelta(days=2),
-            "end_date": now + timedelta(days=2, hours=6),
-            "hourly_rate": 14.5,
-            "required_count": 2,
-            "requirements": ["Expérience minimum 6 mois", "Tenue de ville"],
-            "status": "open",
-            "created_at": now,
-        },
-        {
-            "id": str(uuid.uuid4()),
-            "company_id": company_id,
-            "title": "Commis de cuisine",
-            "sector": "Restauration",
-            "description": "Aide en cuisine, préparations froides et dressage des assiettes. Brigade dynamique.",
-            "location": "Paris 11ème",
-            "start_date": now + timedelta(days=5),
-            "end_date": now + timedelta(days=5, hours=8),
-            "hourly_rate": 13.0,
-            "required_count": 1,
-            "requirements": ["CAP Cuisine apprécié"],
-            "status": "open",
-            "created_at": now,
-        },
-        {
-            "id": str(uuid.uuid4()),
-            "company_id": company2_id,
-            "title": "Cariste CACES 3 - Entrepôt",
-            "sector": "Logistique",
-            "description": "Manutention et déplacement de palettes sur entrepôt 12 000m². Horaires 6h-14h.",
-            "location": "Lyon Vénissieux",
-            "start_date": now + timedelta(days=3),
-            "end_date": now + timedelta(days=8),
-            "hourly_rate": 15.2,
-            "required_count": 4,
-            "requirements": ["CACES 3 obligatoire", "Visite médicale à jour"],
-            "status": "open",
-            "created_at": now,
-        },
-        {
-            "id": str(uuid.uuid4()),
-            "company_id": company2_id,
-            "title": "Préparateur de commandes",
-            "sector": "Logistique",
-            "description": "Préparation de commandes au scan. Cadence soutenue. Prime de performance.",
-            "location": "Lyon Vénissieux",
-            "start_date": now + timedelta(days=1),
-            "end_date": now + timedelta(days=10),
-            "hourly_rate": 12.5,
-            "required_count": 6,
-            "requirements": [],
-            "status": "open",
-            "created_at": now,
-        },
-        {
-            "id": str(uuid.uuid4()),
-            "company_id": company_id,
-            "title": "Hôte / Hôtesse d'accueil",
-            "sector": "Hôtellerie",
-            "description": "Accueil clientèle salon professionnel. Présentation soignée exigée. Anglais courant.",
-            "location": "Paris Porte de Versailles",
-            "start_date": now + timedelta(days=7),
-            "end_date": now + timedelta(days=9),
-            "hourly_rate": 13.8,
-            "required_count": 3,
-            "requirements": ["Anglais courant", "Présentation soignée"],
-            "status": "open",
-            "created_at": now,
-        },
-        {
-            "id": str(uuid.uuid4()),
-            "company_id": company2_id,
-            "title": "Manutentionnaire BTP",
-            "sector": "BTP",
-            "description": "Aide sur chantier - port de charges, nettoyage et rangement. EPI fournis.",
-            "location": "Lyon 7ème",
-            "start_date": now + timedelta(days=4),
-            "end_date": now + timedelta(days=14),
-            "hourly_rate": 13.5,
-            "required_count": 2,
-            "requirements": ["Bonne condition physique"],
-            "status": "open",
-            "created_at": now,
-        },
-    ]
-    for m in missions:
-        try:
-            await db.missions.insert_one(m)
-        except Exception:
-            pass
+    await db.users.insert_one({
+        "id": str(uuid.uuid4()),
+        "email": admin_email,
+        "hashed_password": hash_password("admin1234"),
+        "role": "admin",
+        "full_name": "Sophie Admin",
+        "company_name": "Slash Intérim",
+        "phone": None,
+        "city": None,
+        "bio": "Gérante de l'agence",
+        "skills": [],
+        "sectors": [],
+        "scope_sectors": [],
+        "scope_cities": [],
+        "active": True,
+        "created_at": now,
+    })
+    logger.info(f"Seeded admin account: {admin_email}")
 
 
 # ---- Health ----
