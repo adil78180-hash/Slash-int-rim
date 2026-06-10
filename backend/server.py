@@ -578,6 +578,19 @@ class SectorIn(BaseModel):
     name: str
 
 
+class AdminMissionIn(BaseModel):
+    company_id: str
+    title: str
+    sector: str
+    description: str
+    location: str
+    start_date: datetime
+    end_date: datetime
+    hourly_rate: float
+    required_count: int = 1
+    requirements: List[str] = []
+
+
 class AdminCreateUserIn(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=6)
@@ -955,6 +968,37 @@ async def admin_missions(status: Optional[str] = None, q: Optional[str] = None,
     cmap = await _build_company_map(docs)
     items = [(await _enrich_mission(d, cmap)).dict() for d in docs]
     return {"items": items}
+
+
+@admin_router.post("/missions")
+async def admin_create_mission(payload: AdminMissionIn, admin=Depends(require_admin)):
+    company = await db.users.find_one({"id": payload.company_id})
+    if not company:
+        raise HTTPException(status_code=404, detail="Entreprise introuvable")
+    if company.get("role") != "company":
+        raise HTTPException(status_code=400, detail="L'utilisateur ciblé n'est pas une entreprise")
+    mid = str(uuid.uuid4())
+    now = datetime.now(timezone.utc)
+    doc = {
+        "id": mid,
+        "company_id": payload.company_id,
+        "title": payload.title,
+        "sector": payload.sector,
+        "description": payload.description,
+        "location": payload.location,
+        "start_date": payload.start_date,
+        "end_date": payload.end_date,
+        "hourly_rate": payload.hourly_rate,
+        "required_count": payload.required_count,
+        "requirements": payload.requirements,
+        "status": "open",
+        "created_at": now,
+    }
+    await db.missions.insert_one(doc)
+    await log_activity("admin.mission.create", actor_id=admin["id"],
+                       target_type="mission", target_id=mid,
+                       meta={"title": payload.title, "company_id": payload.company_id})
+    return (await _enrich_mission(doc)).dict()
 
 
 @admin_router.get("/missions/{mission_id}/full")

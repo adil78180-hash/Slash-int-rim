@@ -65,6 +65,14 @@ export default function AdminMissions() {
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <View style={styles.header}>
         <Text style={styles.title}>Missions</Text>
+        <Pressable
+          testID="admin-create-mission-btn"
+          onPress={() => router.push("/admin-create-mission")}
+          style={styles.createBtn}
+        >
+          <Ionicons name="add" size={20} color={colors.onBrandPrimary} />
+          <Text style={styles.createTxt}>Nouvelle</Text>
+        </Pressable>
       </View>
 
       <View style={styles.searchBox}>
@@ -170,8 +178,25 @@ export default function AdminMissions() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.surface },
-  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.sm },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.sm,
+  },
   title: { fontSize: 24, fontWeight: "700", color: colors.onSurface },
+  createBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.brandPrimary,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+  },
+  createTxt: { color: colors.onBrandPrimary, fontWeight: "700", fontSize: 13 },
   searchBox: {
     flexDirection: "row",
     alignItems: "center",
