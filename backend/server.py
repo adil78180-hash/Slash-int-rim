@@ -302,12 +302,16 @@ async def update_profile(payload: ProfileUpdate, user=Depends(get_current_user))
 
 
 # ---- Missions ----
-async def _enrich_mission(doc: dict) -> MissionOut:
-    company = await db.users.find_one({"id": doc["company_id"]}, {"_id": 0, "company_name": 1})
+async def _enrich_mission(doc: dict, company_map: Optional[dict] = None) -> MissionOut:
+    if company_map is not None:
+        company_name = company_map.get(doc["company_id"])
+    else:
+        company = await db.users.find_one({"id": doc["company_id"]}, {"_id": 0, "company_name": 1})
+        company_name = (company or {}).get("company_name")
     return MissionOut(
         id=doc["id"],
         company_id=doc["company_id"],
-        company_name=(company or {}).get("company_name"),
+        company_name=company_name,
         title=doc["title"],
         sector=doc["sector"],
         description=doc["description"],
@@ -322,6 +326,18 @@ async def _enrich_mission(doc: dict) -> MissionOut:
     )
 
 
+async def _build_company_map(mission_docs: List[dict]) -> dict:
+    """Batch-load company names for a list of mission docs to avoid N+1."""
+    ids = list({d["company_id"] for d in mission_docs if d.get("company_id")})
+    if not ids:
+        return {}
+    cursor = db.users.find(
+        {"id": {"$in": ids}},
+        {"_id": 0, "id": 1, "company_name": 1},
+    )
+    return {u["id"]: u.get("company_name") async for u in cursor}
+
+
 @api_router.get("/missions", response_model=List[MissionOut])
 async def list_missions(sector: Optional[str] = None, city: Optional[str] = None,
                         q: Optional[str] = None):
@@ -333,7 +349,8 @@ async def list_missions(sector: Optional[str] = None, city: Optional[str] = None
     if q:
         query["title"] = {"$regex": q, "$options": "i"}
     docs = await db.missions.find(query, {"_id": 0}).sort("created_at", -1).to_list(200)
-    return [await _enrich_mission(d) for d in docs]
+    cmap = await _build_company_map(docs)
+    return [await _enrich_mission(d, cmap) for d in docs]
 
 
 @api_router.get("/missions/{mission_id}", response_model=MissionOut)
@@ -376,7 +393,8 @@ async def my_missions(user=Depends(get_current_user)):
     if user["role"] != "company":
         raise HTTPException(status_code=403, detail="Réservé aux entreprises")
     docs = await db.missions.find({"company_id": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(200)
-    return [await _enrich_mission(d) for d in docs]
+    cmap = await _build_company_map(docs)
+    return [await _enrich_mission(d, cmap) for d in docs]
 
 
 # ---- Applications ----
@@ -906,7 +924,8 @@ async def admin_missions(status: Optional[str] = None, q: Optional[str] = None,
         ]
     final = _merge_query(_scope_mission_query(admin), query)
     docs = await db.missions.find(final, {"_id": 0}).sort("created_at", -1).to_list(500)
-    items = [(await _enrich_mission(d)).dict() for d in docs]
+    cmap = await _build_company_map(docs)
+    items = [(await _enrich_mission(d, cmap)).dict() for d in docs]
     return {"items": items}
 
 
