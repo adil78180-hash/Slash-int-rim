@@ -57,14 +57,14 @@ def create_token(user_id: str, role: str) -> str:
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
-Role = Literal["candidate", "company"]
+Role = Literal["candidate", "company", "admin"]
 
 
 # ---- Models ----
 class RegisterIn(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=6)
-    role: Role
+    role: Literal["candidate", "company"]  # admin not self-registrable
     full_name: Optional[str] = None
     company_name: Optional[str] = None
     phone: Optional[str] = None
@@ -87,6 +87,7 @@ class UserPublic(BaseModel):
     bio: Optional[str] = None
     skills: List[str] = []
     sectors: List[str] = []
+    active: bool = True
     created_at: datetime
 
 
@@ -209,8 +210,33 @@ def _user_to_public(doc: dict) -> UserPublic:
         bio=doc.get("bio"),
         skills=doc.get("skills", []) or [],
         sectors=doc.get("sectors", []) or [],
+        active=doc.get("active", True),
         created_at=doc["created_at"],
     )
+
+
+async def log_activity(action: str, actor_id: Optional[str] = None,
+                       target_type: Optional[str] = None,
+                       target_id: Optional[str] = None,
+                       meta: Optional[dict] = None):
+    try:
+        await db.activity_logs.insert_one({
+            "id": str(uuid.uuid4()),
+            "action": action,
+            "actor_id": actor_id,
+            "target_type": target_type,
+            "target_id": target_id,
+            "meta": meta or {},
+            "created_at": datetime.now(timezone.utc),
+        })
+    except Exception:
+        pass
+
+
+async def require_admin(user=Depends(get_current_user)):
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Réservé à l'administrateur")
+    return user
 
 
 # ---- Auth routes ----
@@ -233,9 +259,12 @@ async def register(payload: RegisterIn):
         "bio": None,
         "skills": [],
         "sectors": [],
+        "active": True,
         "created_at": now,
     }
     await db.users.insert_one(doc)
+    await log_activity("user.register", actor_id=user_id, target_type="user",
+                       target_id=user_id, meta={"role": payload.role, "email": payload.email.lower()})
     token = create_token(user_id, payload.role)
     return AuthOut(access_token=token, user=_user_to_public(doc))
 
@@ -245,7 +274,11 @@ async def login(payload: LoginIn):
     user = await db.users.find_one({"email": payload.email.lower()})
     if not user or not verify_password(payload.password, user["hashed_password"]):
         raise HTTPException(status_code=401, detail="Email ou mot de passe incorrect")
+    if not user.get("active", True):
+        raise HTTPException(status_code=403, detail="Compte désactivé. Contactez l'administrateur.")
     token = create_token(user["id"], user["role"])
+    await log_activity("user.login", actor_id=user["id"], target_type="user",
+                       target_id=user["id"], meta={"role": user["role"]})
     return AuthOut(access_token=token, user=_user_to_public(user))
 
 
@@ -328,6 +361,8 @@ async def create_mission(payload: MissionIn, user=Depends(get_current_user)):
         "created_at": now,
     }
     await db.missions.insert_one(doc)
+    await log_activity("mission.create", actor_id=user["id"], target_type="mission",
+                       target_id=mid, meta={"title": payload.title, "sector": payload.sector})
     return await _enrich_mission(doc)
 
 
@@ -383,6 +418,8 @@ async def apply_to_mission(mission_id: str, payload: ApplicationIn, user=Depends
         "created_at": now,
     }
     await db.applications.insert_one(doc)
+    await log_activity("application.create", actor_id=user["id"], target_type="application",
+                       target_id=aid, meta={"mission_id": mission_id, "mission_title": mission.get("title")})
     return await _enrich_application(doc)
 
 
@@ -437,6 +474,8 @@ async def accept_application(application_id: str, user=Depends(get_current_user)
         "created_at": now,
     }
     await db.bookings.insert_one(booking)
+    await log_activity("booking.create", actor_id=user["id"], target_type="booking",
+                       target_id=bid, meta={"mission_id": mission["id"], "candidate_id": appli["candidate_id"]})
     return BookingOut(**{k: v for k, v in booking.items() if k != "_id"})
 
 
@@ -451,6 +490,8 @@ async def reject_application(application_id: str, user=Depends(get_current_user)
     if not mission or mission["company_id"] != user["id"]:
         raise HTTPException(status_code=403, detail="Non autorisé")
     await db.applications.update_one({"id": application_id}, {"$set": {"status": "rejected"}})
+    await log_activity("application.reject", actor_id=user["id"], target_type="application",
+                       target_id=application_id, meta={"mission_id": appli["mission_id"]})
     return {"ok": True}
 
 
@@ -463,7 +504,340 @@ async def my_bookings(user=Depends(get_current_user)):
 
 @api_router.get("/sectors")
 async def get_sectors():
+    # Try DB-managed sectors first, fall back to defaults
+    docs = await db.sectors.find({}, {"_id": 0, "name": 1}).sort("name", 1).to_list(100)
+    if docs:
+        return {"sectors": [d["name"] for d in docs]}
     return {"sectors": ["Hôtellerie", "Restauration", "Logistique", "BTP", "Industrie", "Vente", "Bureau", "Santé"]}
+
+
+# ====================================================================
+# ============================ ADMIN ROUTES ==========================
+# ====================================================================
+admin_router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin)])
+
+
+class StatusUpdate(BaseModel):
+    status: str
+
+
+class ActiveUpdate(BaseModel):
+    active: bool
+
+
+class SectorIn(BaseModel):
+    name: str
+
+
+# ---- Dashboard ----
+@admin_router.get("/stats")
+async def admin_stats():
+    candidates = await db.users.count_documents({"role": "candidate"})
+    companies = await db.users.count_documents({"role": "company"})
+    admins = await db.users.count_documents({"role": "admin"})
+    active_users = await db.users.count_documents({"active": {"$ne": False}})
+    inactive_users = await db.users.count_documents({"active": False})
+    missions_open = await db.missions.count_documents({"status": "open"})
+    missions_suspended = await db.missions.count_documents({"status": "suspended"})
+    missions_closed = await db.missions.count_documents({"status": "closed"})
+    apps_pending = await db.applications.count_documents({"status": "pending"})
+    apps_accepted = await db.applications.count_documents({"status": "accepted"})
+    apps_rejected = await db.applications.count_documents({"status": "rejected"})
+    bookings_total = await db.bookings.count_documents({})
+
+    # Estimated revenue (sum of hours × rate × 12% commission proxy)
+    pipeline = [
+        {"$project": {
+            "hours": {"$divide": [{"$subtract": ["$end_date", "$start_date"]}, 1000 * 3600]},
+            "hourly_rate": 1,
+        }},
+        {"$project": {"total": {"$multiply": ["$hours", "$hourly_rate"]}}},
+        {"$group": {"_id": None, "sum": {"$sum": "$total"}}},
+    ]
+    rev = await db.bookings.aggregate(pipeline).to_list(1)
+    gross = float((rev[0]["sum"] if rev else 0) or 0)
+    commission = round(gross * 0.12, 2)
+
+    return {
+        "users": {
+            "candidates": candidates,
+            "companies": companies,
+            "admins": admins,
+            "active": active_users,
+            "inactive": inactive_users,
+            "total": candidates + companies + admins,
+        },
+        "missions": {
+            "open": missions_open,
+            "suspended": missions_suspended,
+            "closed": missions_closed,
+            "total": missions_open + missions_suspended + missions_closed,
+        },
+        "applications": {
+            "pending": apps_pending,
+            "accepted": apps_accepted,
+            "rejected": apps_rejected,
+            "total": apps_pending + apps_accepted + apps_rejected,
+        },
+        "bookings": {"total": bookings_total},
+        "revenue": {"gross": round(gross, 2), "commission": commission, "currency": "EUR"},
+    }
+
+
+@admin_router.get("/trends")
+async def admin_trends(days: int = Query(7, ge=1, le=90)):
+    now = datetime.now(timezone.utc)
+    start = (now - timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+    async def _series(coll):
+        cursor = coll.aggregate([
+            {"$match": {"created_at": {"$gte": start}}},
+            {"$group": {
+                "_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$created_at"}},
+                "count": {"$sum": 1},
+            }},
+        ])
+        items = {d["_id"]: d["count"] async for d in cursor}
+        out = []
+        for i in range(days):
+            day = (start + timedelta(days=i)).strftime("%Y-%m-%d")
+            out.append({"date": day, "count": int(items.get(day, 0))})
+        return out
+
+    return {
+        "days": days,
+        "registrations": await _series(db.users),
+        "missions": await _series(db.missions),
+        "applications": await _series(db.applications),
+        "bookings": await _series(db.bookings),
+    }
+
+
+@admin_router.get("/top-sectors")
+async def admin_top_sectors():
+    cursor = db.missions.aggregate([
+        {"$group": {"_id": "$sector", "count": {"$sum": 1}}},
+        {"$sort": {"count": -1}},
+        {"$limit": 8},
+    ])
+    return {"items": [{"sector": d["_id"], "count": d["count"]} async for d in cursor]}
+
+
+@admin_router.get("/top-cities")
+async def admin_top_cities():
+    cursor = db.missions.aggregate([
+        {"$group": {"_id": "$location", "count": {"$sum": 1}}},
+        {"$sort": {"count": -1}},
+        {"$limit": 8},
+    ])
+    return {"items": [{"city": d["_id"], "count": d["count"]} async for d in cursor]}
+
+
+# ---- Users mgmt ----
+@admin_router.get("/users")
+async def admin_users(role: Optional[str] = None, q: Optional[str] = None,
+                      active: Optional[bool] = None):
+    query: dict = {}
+    if role:
+        query["role"] = role
+    if active is not None:
+        query["active"] = active if active else {"$ne": True}
+    if q:
+        query["$or"] = [
+            {"email": {"$regex": q, "$options": "i"}},
+            {"full_name": {"$regex": q, "$options": "i"}},
+            {"company_name": {"$regex": q, "$options": "i"}},
+            {"city": {"$regex": q, "$options": "i"}},
+        ]
+    docs = await db.users.find(query, {"_id": 0, "hashed_password": 0}).sort("created_at", -1).to_list(500)
+    return {"items": [_user_to_public(d).dict() for d in docs]}
+
+
+@admin_router.get("/users/{user_id}")
+async def admin_user_detail(user_id: str):
+    doc = await db.users.find_one({"id": user_id}, {"_id": 0, "hashed_password": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable")
+    user = _user_to_public(doc).dict()
+    if doc["role"] == "company":
+        missions = await db.missions.find({"company_id": user_id}, {"_id": 0}).sort("created_at", -1).to_list(200)
+        bookings = await db.bookings.find({"company_id": user_id}, {"_id": 0}).sort("start_date", -1).to_list(200)
+        user["missions"] = [await _enrich_mission(m) for m in missions]
+        user["bookings"] = [BookingOut(**b).dict() for b in bookings]
+    elif doc["role"] == "candidate":
+        apps = await db.applications.find({"candidate_id": user_id}, {"_id": 0}).sort("created_at", -1).to_list(200)
+        bookings = await db.bookings.find({"candidate_id": user_id}, {"_id": 0}).sort("start_date", -1).to_list(200)
+        user["applications"] = [(await _enrich_application(a)).dict() for a in apps]
+        user["bookings"] = [BookingOut(**b).dict() for b in bookings]
+    return user
+
+
+@admin_router.patch("/users/{user_id}/active")
+async def admin_set_active(user_id: str, payload: ActiveUpdate, admin=Depends(require_admin)):
+    res = await db.users.update_one({"id": user_id}, {"$set": {"active": payload.active}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable")
+    await log_activity(
+        "admin.user.toggle_active", actor_id=admin["id"], target_type="user",
+        target_id=user_id, meta={"active": payload.active},
+    )
+    return {"ok": True, "active": payload.active}
+
+
+@admin_router.post("/users/{user_id}/promote")
+async def admin_promote(user_id: str, admin=Depends(require_admin)):
+    res = await db.users.update_one({"id": user_id}, {"$set": {"role": "admin"}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable")
+    await log_activity("admin.user.promote", actor_id=admin["id"],
+                       target_type="user", target_id=user_id)
+    return {"ok": True, "role": "admin"}
+
+
+# ---- Missions mgmt ----
+@admin_router.get("/missions")
+async def admin_missions(status: Optional[str] = None, q: Optional[str] = None):
+    query: dict = {}
+    if status:
+        query["status"] = status
+    if q:
+        query["$or"] = [
+            {"title": {"$regex": q, "$options": "i"}},
+            {"location": {"$regex": q, "$options": "i"}},
+            {"sector": {"$regex": q, "$options": "i"}},
+        ]
+    docs = await db.missions.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
+    items = [(await _enrich_mission(d)).dict() for d in docs]
+    return {"items": items}
+
+
+@admin_router.get("/missions/{mission_id}/full")
+async def admin_mission_full(mission_id: str):
+    doc = await db.missions.find_one({"id": mission_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Mission introuvable")
+    mission = (await _enrich_mission(doc)).dict()
+    apps = await db.applications.find({"mission_id": mission_id}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    bookings = await db.bookings.find({"mission_id": mission_id}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    mission["applications"] = [(await _enrich_application(a)).dict() for a in apps]
+    mission["bookings"] = [BookingOut(**b).dict() for b in bookings]
+    return mission
+
+
+@admin_router.patch("/missions/{mission_id}/status")
+async def admin_set_mission_status(mission_id: str, payload: StatusUpdate,
+                                    admin=Depends(require_admin)):
+    if payload.status not in ("open", "suspended", "closed"):
+        raise HTTPException(status_code=400, detail="Statut invalide")
+    res = await db.missions.update_one({"id": mission_id}, {"$set": {"status": payload.status}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Mission introuvable")
+    await log_activity("admin.mission.status", actor_id=admin["id"],
+                       target_type="mission", target_id=mission_id,
+                       meta={"status": payload.status})
+    return {"ok": True, "status": payload.status}
+
+
+# ---- Bookings ----
+@admin_router.get("/bookings")
+async def admin_bookings(q: Optional[str] = None):
+    query: dict = {}
+    if q:
+        query["$or"] = [
+            {"mission_title": {"$regex": q, "$options": "i"}},
+            {"candidate_name": {"$regex": q, "$options": "i"}},
+            {"company_name": {"$regex": q, "$options": "i"}},
+            {"location": {"$regex": q, "$options": "i"}},
+        ]
+    docs = await db.bookings.find(query, {"_id": 0}).sort("start_date", -1).to_list(500)
+    return {"items": [BookingOut(**d).dict() for d in docs]}
+
+
+# ---- Sectors mgmt ----
+@admin_router.get("/sectors")
+async def admin_sectors_list():
+    docs = await db.sectors.find({}, {"_id": 0}).sort("name", 1).to_list(100)
+    return {"items": docs}
+
+
+@admin_router.post("/sectors")
+async def admin_sector_add(payload: SectorIn, admin=Depends(require_admin)):
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Nom requis")
+    if await db.sectors.find_one({"name": name}):
+        raise HTTPException(status_code=400, detail="Ce secteur existe déjà")
+    await db.sectors.insert_one({"id": str(uuid.uuid4()), "name": name,
+                                  "created_at": datetime.now(timezone.utc)})
+    await log_activity("admin.sector.add", actor_id=admin["id"],
+                       target_type="sector", meta={"name": name})
+    return {"ok": True, "name": name}
+
+
+@admin_router.delete("/sectors/{name}")
+async def admin_sector_delete(name: str, admin=Depends(require_admin)):
+    res = await db.sectors.delete_one({"name": name})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Secteur introuvable")
+    await log_activity("admin.sector.delete", actor_id=admin["id"],
+                       target_type="sector", meta={"name": name})
+    return {"ok": True}
+
+
+# ---- Activity logs ----
+@admin_router.get("/logs")
+async def admin_logs(limit: int = Query(50, ge=1, le=300)):
+    docs = await db.activity_logs.find({}, {"_id": 0}).sort("created_at", -1).to_list(limit)
+    # Enrich with actor email if available
+    actor_ids = list({d.get("actor_id") for d in docs if d.get("actor_id")})
+    actors_map = {}
+    if actor_ids:
+        actor_docs = await db.users.find({"id": {"$in": actor_ids}},
+                                         {"_id": 0, "id": 1, "email": 1, "role": 1, "full_name": 1, "company_name": 1}).to_list(500)
+        actors_map = {a["id"]: a for a in actor_docs}
+    for d in docs:
+        a = actors_map.get(d.get("actor_id") or "")
+        d["actor"] = {
+            "email": (a or {}).get("email"),
+            "role": (a or {}).get("role"),
+            "name": (a or {}).get("full_name") or (a or {}).get("company_name"),
+        } if a else None
+    return {"items": docs}
+
+
+# ---- CSV export ----
+def _csv_escape(v) -> str:
+    if v is None:
+        return ""
+    s = str(v)
+    if any(c in s for c in [',', '"', '\n', '\r']):
+        return '"' + s.replace('"', '""') + '"'
+    return s
+
+
+@admin_router.get("/export/{kind}")
+async def admin_export(kind: str):
+    from fastapi.responses import Response
+    if kind == "users":
+        cols = ["id", "email", "role", "full_name", "company_name", "city", "phone", "active", "created_at"]
+        docs = await db.users.find({}, {"_id": 0, "hashed_password": 0}).to_list(10000)
+    elif kind == "missions":
+        cols = ["id", "title", "sector", "location", "hourly_rate", "required_count", "start_date", "end_date", "status", "company_id", "created_at"]
+        docs = await db.missions.find({}, {"_id": 0}).to_list(10000)
+    elif kind == "bookings":
+        cols = ["id", "mission_id", "mission_title", "candidate_id", "candidate_name", "company_id", "company_name", "location", "start_date", "end_date", "hourly_rate", "status", "created_at"]
+        docs = await db.bookings.find({}, {"_id": 0}).to_list(10000)
+    else:
+        raise HTTPException(status_code=400, detail="kind must be users|missions|bookings")
+    lines = [",".join(cols)]
+    for d in docs:
+        lines.append(",".join(_csv_escape(d.get(c)) for c in cols))
+    csv = "\n".join(lines) + "\n"
+    return Response(content=csv, media_type="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="{kind}.csv"'})
+
+
+app.include_router(admin_router)
 
 
 # ---- Seed data ----
@@ -471,6 +845,7 @@ async def seed_demo_data():
     if await db.users.count_documents({}) > 0:
         return
     now = datetime.now(timezone.utc)
+    admin_id = str(uuid.uuid4())
     company_id = str(uuid.uuid4())
     company2_id = str(uuid.uuid4())
     candidate_id = str(uuid.uuid4())
@@ -478,6 +853,21 @@ async def seed_demo_data():
     AT = chr(64)  # avoid email-obfuscation stripping the @ from source
 
     users_to_seed = [
+        {
+            "id": admin_id,
+            "email": f"admin{AT}slash-interim.fr",
+            "hashed_password": hash_password("admin1234"),
+            "role": "admin",
+            "full_name": "Sophie Admin",
+            "company_name": "Slash Intérim",
+            "phone": "+33 1 00 00 00 00",
+            "city": "Paris",
+            "bio": "Gérante de l'agence",
+            "skills": [],
+            "sectors": [],
+            "active": True,
+            "created_at": now,
+        },
         {
             "id": company_id,
             "email": f"contact1{AT}bistrot.fr",
@@ -490,6 +880,7 @@ async def seed_demo_data():
             "bio": "Restaurant traditionnel parisien",
             "skills": [],
             "sectors": ["Restauration"],
+            "active": True,
             "created_at": now,
         },
         {

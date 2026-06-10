@@ -390,14 +390,18 @@ class TestBookings:
 
 
 # ---------- Seeded demo accounts ----------
+_AT = chr(64)  # avoid Cloudflare email obfuscation stripping @ in source
+
+
 class TestSeededAccounts:
     @pytest.mark.parametrize("email", [
-        "[email protected]",
-        "[email protected]",
-        "[email protected]",
+        f"admin{_AT}slash-interim.fr",
+        f"contact1{_AT}bistrot.fr",
+        f"lucas{_AT}example.fr",
     ])
     def test_seeded_login(self, email):
-        r = requests.post(f"{API}/auth/login", json={"email": email, "password": "demo1234"})
+        pwd = "admin1234" if email.startswith("admin") else "demo1234"
+        r = requests.post(f"{API}/auth/login", json={"email": email, "password": pwd})
         assert r.status_code == 200, f"{email}: {r.text}"
         body = r.json()
         assert body["user"]["email"] == email

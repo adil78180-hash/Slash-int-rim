@@ -27,8 +27,12 @@ export default function Login() {
     setError(null);
     setLoading(true);
     try {
-      await signIn(email.trim(), password);
-      router.replace("/(tabs)");
+      const u = await signIn(email.trim(), password);
+      if (u.role === "admin") {
+        router.replace("/(admin)");
+      } else {
+        router.replace("/(tabs)");
+      }
     } catch (e: any) {
       setError(e.message || "Erreur de connexion");
     } finally {
@@ -36,9 +40,15 @@ export default function Login() {
     }
   };
 
-  const fillDemo = (kind: "candidate" | "company") => {
-    setEmail(kind === "candidate" ? "[email protected]" : "[email protected]");
-    setPassword("demo1234");
+  const AT = String.fromCharCode(64);
+  const fillDemo = (kind: "candidate" | "company" | "admin") => {
+    if (kind === "admin") {
+      setEmail(`admin${AT}slash-interim.fr`);
+      setPassword("admin1234");
+    } else {
+      setEmail(kind === "candidate" ? `lucas${AT}example.fr` : `contact1${AT}bistrot.fr`);
+      setPassword("demo1234");
+    }
   };
 
   return (
@@ -111,14 +121,21 @@ export default function Login() {
                 style={styles.demoBtn}
                 onPress={() => fillDemo("candidate")}
               >
-                <Text style={styles.demoTxt}>Démo Candidat</Text>
+                <Text style={styles.demoTxt}>Candidat</Text>
               </Pressable>
               <Pressable
                 testID="demo-company-btn"
                 style={styles.demoBtn}
                 onPress={() => fillDemo("company")}
               >
-                <Text style={styles.demoTxt}>Démo Entreprise</Text>
+                <Text style={styles.demoTxt}>Entreprise</Text>
+              </Pressable>
+              <Pressable
+                testID="demo-admin-btn"
+                style={[styles.demoBtn, { backgroundColor: colors.brandPrimary }]}
+                onPress={() => fillDemo("admin")}
+              >
+                <Text style={[styles.demoTxt, { color: colors.onBrandPrimary }]}>Admin</Text>
               </Pressable>
             </View>
           </View>

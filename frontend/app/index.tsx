@@ -18,6 +18,7 @@ export default function Index() {
   }
 
   if (!user) return <Redirect href="/(auth)/login" />;
+  if (user.role === "admin") return <Redirect href="/(admin)" />;
   return <Redirect href="/(tabs)" />;
 }
 

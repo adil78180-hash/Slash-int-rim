@@ -1,0 +1,365 @@
+import { useCallback, useState } from "react";
+import {
+  ActivityIndicator,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { router, useFocusEffect } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { api, loadToken } from "@/src/api/client";
+import { useAuth } from "@/src/context/AuthContext";
+import { colors, radius, spacing } from "@/src/theme";
+import { formatDateTime } from "@/src/utils/format";
+
+type Sector = { id: string; name: string };
+type Log = {
+  id: string;
+  action: string;
+  actor_id?: string | null;
+  target_type?: string | null;
+  target_id?: string | null;
+  meta?: any;
+  created_at: string;
+  actor?: { email?: string | null; role?: string | null; name?: string | null } | null;
+};
+
+const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
+
+export default function AdminMore() {
+  const { signOut } = useAuth();
+  const [sectors, setSectors] = useState<Sector[]>([]);
+  const [newSector, setNewSector] = useState("");
+  const [logs, setLogs] = useState<Log[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [adding, setAdding] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [s, l] = await Promise.all([
+        api<{ items: Sector[] }>("/admin/sectors"),
+        api<{ items: Log[] }>("/admin/logs?limit=30"),
+      ]);
+      setSectors(s.items);
+      setLogs(l.items);
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2200);
+  };
+
+  const handleAddSector = async () => {
+    if (!newSector.trim()) return;
+    setAdding(true);
+    try {
+      await api("/admin/sectors", { method: "POST", body: { name: newSector.trim() } });
+      setNewSector("");
+      await load();
+      showToast("Secteur ajouté");
+    } catch (e: any) {
+      showToast(e.message || "Erreur");
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const handleDeleteSector = async (name: string) => {
+    try {
+      await api(`/admin/sectors/${encodeURIComponent(name)}`, { method: "DELETE" });
+      await load();
+      showToast("Supprimé");
+    } catch (e: any) {
+      showToast(e.message || "Erreur");
+    }
+  };
+
+  const handleExport = async (kind: "users" | "missions" | "bookings") => {
+    try {
+      const token = await loadToken();
+      const url = `${BASE}/api/admin/export/${kind}`;
+      if (Platform.OS === "web") {
+        // download via auth-aware fetch
+        const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+        const blob = await res.blob();
+        const dlUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = dlUrl;
+        a.download = `${kind}.csv`;
+        a.click();
+        URL.revokeObjectURL(dlUrl);
+        showToast("Export téléchargé");
+      } else {
+        // open in browser (will need auth header... fallback: just show toast)
+        await Linking.openURL(`${url}?t=${token}`);
+        showToast("Ouverture du fichier...");
+      }
+    } catch (e: any) {
+      showToast(e.message || "Erreur export");
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOut();
+    router.replace("/(auth)/login");
+  };
+
+  const actionLabel = (a: string): string => {
+    const map: Record<string, string> = {
+      "user.register": "Inscription",
+      "user.login": "Connexion",
+      "mission.create": "Mission créée",
+      "application.create": "Candidature envoyée",
+      "application.reject": "Candidature refusée",
+      "booking.create": "Réservation créée",
+      "admin.user.toggle_active": "Utilisateur (dés)activé",
+      "admin.user.promote": "Promotion admin",
+      "admin.mission.status": "Statut mission",
+      "admin.sector.add": "Secteur ajouté",
+      "admin.sector.delete": "Secteur supprimé",
+    };
+    return map[a] || a;
+  };
+
+  return (
+    <SafeAreaView style={styles.safe} edges={["top"]}>
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <Text style={styles.title}>Outils admin</Text>
+
+        {/* Exports */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Exports CSV</Text>
+          <View style={styles.exportRow}>
+            <Pressable
+              testID="export-users-btn"
+              style={styles.exportBtn}
+              onPress={() => handleExport("users")}
+            >
+              <Ionicons name="people" size={18} color={colors.brandPrimary} />
+              <Text style={styles.exportTxt}>Utilisateurs</Text>
+            </Pressable>
+            <Pressable
+              testID="export-missions-btn"
+              style={styles.exportBtn}
+              onPress={() => handleExport("missions")}
+            >
+              <Ionicons name="briefcase" size={18} color={colors.brandPrimary} />
+              <Text style={styles.exportTxt}>Missions</Text>
+            </Pressable>
+            <Pressable
+              testID="export-bookings-btn"
+              style={styles.exportBtn}
+              onPress={() => handleExport("bookings")}
+            >
+              <Ionicons name="calendar" size={18} color={colors.brandPrimary} />
+              <Text style={styles.exportTxt}>Réservations</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Sectors */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Secteurs gérés</Text>
+          <Text style={styles.sectionSub}>
+            Ajoutez vos propres secteurs métier pour cette agence.
+          </Text>
+          <View style={styles.sectorAddRow}>
+            <TextInput
+              testID="new-sector-input"
+              value={newSector}
+              onChangeText={setNewSector}
+              placeholder="Ex: Aéronautique"
+              placeholderTextColor={colors.muted}
+              style={styles.sectorInput}
+            />
+            <Pressable
+              testID="add-sector-btn"
+              onPress={handleAddSector}
+              style={[styles.addBtn, (!newSector.trim() || adding) && { opacity: 0.6 }]}
+              disabled={adding || !newSector.trim()}
+            >
+              {adding ? (
+                <ActivityIndicator color={colors.onBrandPrimary} />
+              ) : (
+                <Ionicons name="add" size={20} color={colors.onBrandPrimary} />
+              )}
+            </Pressable>
+          </View>
+
+          {loading ? (
+            <ActivityIndicator color={colors.brandPrimary} style={{ marginTop: spacing.md }} />
+          ) : sectors.length === 0 ? (
+            <Text style={styles.muted}>
+              Aucun secteur personnalisé. Les secteurs par défaut sont utilisés.
+            </Text>
+          ) : (
+            <View style={styles.sectorList}>
+              {sectors.map((s) => (
+                <View key={s.id} style={styles.sectorRow} testID={`sector-${s.name}`}>
+                  <Text style={styles.sectorName}>{s.name}</Text>
+                  <Pressable
+                    testID={`delete-sector-${s.name}`}
+                    onPress={() => handleDeleteSector(s.name)}
+                    style={styles.deleteBtn}
+                  >
+                    <Ionicons name="trash-outline" size={16} color={colors.error} />
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+
+        {/* Logs */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Journal d'activité</Text>
+          {logs.length === 0 ? (
+            <Text style={styles.muted}>Aucune activité récente.</Text>
+          ) : (
+            logs.map((l) => (
+              <View key={l.id} style={styles.logRow} testID={`log-${l.id}`}>
+                <View style={styles.logIcon}>
+                  <Ionicons name="ellipse" size={8} color={colors.brandPrimary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.logAction}>{actionLabel(l.action)}</Text>
+                  <Text style={styles.logActor}>
+                    {l.actor?.name || l.actor?.email || "—"}
+                    {l.actor?.role ? ` · ${l.actor.role}` : ""}
+                  </Text>
+                  <Text style={styles.logTime}>{formatDateTime(l.created_at)}</Text>
+                </View>
+              </View>
+            ))
+          )}
+        </View>
+
+        <Pressable
+          testID="admin-signout-btn"
+          style={styles.logoutBtn}
+          onPress={handleSignOut}
+        >
+          <Ionicons name="log-out-outline" size={18} color={colors.error} />
+          <Text style={styles.logoutTxt}>Se déconnecter</Text>
+        </Pressable>
+      </ScrollView>
+
+      {toast && (
+        <View style={styles.toast} testID="toast">
+          <Text style={styles.toastTxt}>{toast}</Text>
+        </View>
+      )}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.surface },
+  scroll: { padding: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.lg },
+  title: { fontSize: 24, fontWeight: "700", color: colors.onSurface },
+  section: {
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: spacing.sm,
+  },
+  sectionTitle: { fontSize: 16, fontWeight: "700", color: colors.onSurface },
+  sectionSub: { fontSize: 12, color: colors.muted },
+  exportRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xs },
+  exportBtn: {
+    flex: 1,
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.brandSecondary,
+  },
+  exportTxt: { color: colors.onBrandSecondary, fontWeight: "700", fontSize: 12 },
+  sectorAddRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xs },
+  sectorInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    color: colors.onSurface,
+    backgroundColor: colors.surface,
+  },
+  addBtn: {
+    width: 44,
+    height: 44,
+    backgroundColor: colors.brandPrimary,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sectorList: { gap: spacing.xs, marginTop: spacing.sm },
+  sectorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  sectorName: { color: colors.onSurface, fontSize: 14, fontWeight: "600" },
+  deleteBtn: { padding: 6 },
+  muted: { color: colors.muted, fontSize: 13, fontStyle: "italic" },
+  logRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
+  },
+  logIcon: { width: 20, alignItems: "center", paddingTop: 6 },
+  logAction: { color: colors.onSurface, fontWeight: "700", fontSize: 13 },
+  logActor: { color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 },
+  logTime: { color: colors.muted, fontSize: 11, marginTop: 2 },
+  logoutBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.xs,
+    paddingVertical: 14,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.error,
+  },
+  logoutTxt: { color: colors.error, fontWeight: "700", fontSize: 14 },
+  toast: {
+    position: "absolute",
+    bottom: 80,
+    left: spacing.lg,
+    right: spacing.lg,
+    backgroundColor: colors.surfaceInverse,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    alignItems: "center",
+  },
+  toastTxt: { color: colors.onSurfaceInverse, fontWeight: "600" },
+});
