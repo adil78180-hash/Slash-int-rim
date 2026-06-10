@@ -398,26 +398,50 @@ async def my_missions(user=Depends(get_current_user)):
 
 
 # ---- Applications ----
-async def _enrich_application(doc: dict) -> ApplicationOut:
-    mission = await db.missions.find_one({"id": doc["mission_id"]}, {"_id": 0})
-    candidate = await db.users.find_one({"id": doc["candidate_id"]}, {"_id": 0})
+async def _enrich_application(doc: dict, mission_map: Optional[dict] = None,
+                              candidate_map: Optional[dict] = None) -> ApplicationOut:
+    if mission_map is not None:
+        mission = mission_map.get(doc["mission_id"]) or {}
+    else:
+        mission = await db.missions.find_one({"id": doc["mission_id"]}, {"_id": 0}) or {}
+    if candidate_map is not None:
+        candidate = candidate_map.get(doc["candidate_id"]) or {}
+    else:
+        candidate = await db.users.find_one({"id": doc["candidate_id"]}, {"_id": 0}) or {}
     return ApplicationOut(
         id=doc["id"],
         mission_id=doc["mission_id"],
         candidate_id=doc["candidate_id"],
-        candidate_name=(candidate or {}).get("full_name"),
-        candidate_email=(candidate or {}).get("email"),
-        candidate_city=(candidate or {}).get("city"),
-        candidate_skills=(candidate or {}).get("skills", []) or [],
-        mission_title=(mission or {}).get("title"),
-        mission_sector=(mission or {}).get("sector"),
-        mission_location=(mission or {}).get("location"),
-        mission_start=(mission or {}).get("start_date"),
-        mission_end=(mission or {}).get("end_date"),
+        candidate_name=candidate.get("full_name"),
+        candidate_email=candidate.get("email"),
+        candidate_city=candidate.get("city"),
+        candidate_skills=candidate.get("skills", []) or [],
+        mission_title=mission.get("title"),
+        mission_sector=mission.get("sector"),
+        mission_location=mission.get("location"),
+        mission_start=mission.get("start_date"),
+        mission_end=mission.get("end_date"),
         status=doc.get("status", "pending"),
         message=doc.get("message"),
         created_at=doc["created_at"],
     )
+
+
+async def _build_app_context(app_docs: List[dict]) -> tuple:
+    """Batch-load missions and candidates referenced by a list of application docs."""
+    mids = list({a["mission_id"] for a in app_docs if a.get("mission_id")})
+    cids = list({a["candidate_id"] for a in app_docs if a.get("candidate_id")})
+    mission_map: dict = {}
+    candidate_map: dict = {}
+    if mids:
+        cur = db.missions.find({"id": {"$in": mids}}, {"_id": 0})
+        async for m in cur:
+            mission_map[m["id"]] = m
+    if cids:
+        cur = db.users.find({"id": {"$in": cids}}, {"_id": 0})
+        async for u in cur:
+            candidate_map[u["id"]] = u
+    return mission_map, candidate_map
 
 
 @api_router.post("/missions/{mission_id}/apply", response_model=ApplicationOut)
@@ -451,7 +475,8 @@ async def my_applications(user=Depends(get_current_user)):
     if user["role"] != "candidate":
         raise HTTPException(status_code=403, detail="Réservé aux candidats")
     docs = await db.applications.find({"candidate_id": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(200)
-    return [await _enrich_application(d) for d in docs]
+    mmap, cmap = await _build_app_context(docs)
+    return [await _enrich_application(d, mmap, cmap) for d in docs]
 
 
 @api_router.get("/missions/{mission_id}/applications", response_model=List[ApplicationOut])
@@ -462,7 +487,8 @@ async def list_mission_applications(mission_id: str, user=Depends(get_current_us
     if not mission or mission["company_id"] != user["id"]:
         raise HTTPException(status_code=404, detail="Mission introuvable")
     docs = await db.applications.find({"mission_id": mission_id}, {"_id": 0}).sort("created_at", -1).to_list(200)
-    return [await _enrich_application(d) for d in docs]
+    mmap, cmap = await _build_app_context(docs)
+    return [await _enrich_application(d, mmap, cmap) for d in docs]
 
 
 @api_router.post("/applications/{application_id}/accept", response_model=BookingOut)
@@ -877,12 +903,14 @@ async def admin_user_detail(user_id: str, admin=Depends(require_admin)):
     if doc["role"] == "company":
         missions = await db.missions.find({"company_id": user_id}, {"_id": 0}).sort("created_at", -1).to_list(200)
         bookings = await db.bookings.find({"company_id": user_id}, {"_id": 0}).sort("start_date", -1).to_list(200)
-        user["missions"] = [await _enrich_mission(m) for m in missions]
+        cmap_local = await _build_company_map(missions)
+        user["missions"] = [await _enrich_mission(m, cmap_local) for m in missions]
         user["bookings"] = [BookingOut(**b).dict() for b in bookings]
     elif doc["role"] == "candidate":
         apps = await db.applications.find({"candidate_id": user_id}, {"_id": 0}).sort("created_at", -1).to_list(200)
         bookings = await db.bookings.find({"candidate_id": user_id}, {"_id": 0}).sort("start_date", -1).to_list(200)
-        user["applications"] = [(await _enrich_application(a)).dict() for a in apps]
+        mmap, cmap = await _build_app_context(apps)
+        user["applications"] = [(await _enrich_application(a, mmap, cmap)).dict() for a in apps]
         user["bookings"] = [BookingOut(**b).dict() for b in bookings]
     return user
 
@@ -939,7 +967,8 @@ async def admin_mission_full(mission_id: str, admin=Depends(require_admin)):
     mission = (await _enrich_mission(doc)).dict()
     apps = await db.applications.find({"mission_id": mission_id}, {"_id": 0}).sort("created_at", -1).to_list(200)
     bookings = await db.bookings.find({"mission_id": mission_id}, {"_id": 0}).sort("created_at", -1).to_list(200)
-    mission["applications"] = [(await _enrich_application(a)).dict() for a in apps]
+    mmap, cmap = await _build_app_context(apps)
+    mission["applications"] = [(await _enrich_application(a, mmap, cmap)).dict() for a in apps]
     mission["bookings"] = [BookingOut(**b).dict() for b in bookings]
     return mission
 
