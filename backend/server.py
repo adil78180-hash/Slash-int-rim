@@ -475,10 +475,12 @@ async def seed_demo_data():
     company2_id = str(uuid.uuid4())
     candidate_id = str(uuid.uuid4())
 
+    AT = chr(64)  # avoid email-obfuscation stripping the @ from source
+
     users_to_seed = [
         {
             "id": company_id,
-            "email": "[email protected]",
+            "email": f"contact1{AT}bistrot.fr",
             "hashed_password": hash_password("demo1234"),
             "role": "company",
             "full_name": "Marie Dubois",
@@ -492,7 +494,7 @@ async def seed_demo_data():
         },
         {
             "id": company2_id,
-            "email": "[email protected]",
+            "email": f"contact2{AT}logistock.fr",
             "hashed_password": hash_password("demo1234"),
             "role": "company",
             "full_name": "Pierre Martin",
@@ -506,7 +508,7 @@ async def seed_demo_data():
         },
         {
             "id": candidate_id,
-            "email": "[email protected]",
+            "email": f"lucas{AT}example.fr",
             "hashed_password": hash_password("demo1234"),
             "role": "candidate",
             "full_name": "Lucas Bernard",
