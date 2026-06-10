@@ -641,7 +641,7 @@ async def admin_users(role: Optional[str] = None, q: Optional[str] = None,
     if role:
         query["role"] = role
     if active is not None:
-        query["active"] = active if active else {"$ne": True}
+        query["active"] = active if active is False else {"$ne": False}
     if q:
         query["$or"] = [
             {"email": {"$regex": q, "$options": "i"}},
@@ -895,6 +895,7 @@ async def seed_demo_data():
             "bio": "Plateforme logistique régionale",
             "skills": [],
             "sectors": ["Logistique"],
+            "active": True,
             "created_at": now,
         },
         {
@@ -909,6 +910,7 @@ async def seed_demo_data():
             "bio": "Étudiant disponible weekends et soirées",
             "skills": ["Service en salle", "Caisse", "CACES 3"],
             "sectors": ["Restauration", "Logistique"],
+            "active": True,
             "created_at": now,
         },
     ]
