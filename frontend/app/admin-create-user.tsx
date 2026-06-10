@@ -14,7 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { api } from "@/src/api/client";
-import { colors, radius, spacing } from "@/src/theme";
+import { colors, radius, SECTORS, spacing } from "@/src/theme";
 
 type Role = "candidate" | "company" | "admin";
 
@@ -40,6 +40,8 @@ export default function AdminCreateUser() {
   const [phone, setPhone] = useState("");
   const [bio, setBio] = useState("");
   const [skillsInput, setSkillsInput] = useState("");
+  const [scopeSectors, setScopeSectors] = useState<string[]>([]);
+  const [scopeCity, setScopeCity] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -70,6 +72,11 @@ export default function AdminCreateUser() {
           skills:
             role === "candidate"
               ? skillsInput.split(",").map((s) => s.trim()).filter(Boolean)
+              : [],
+          scope_sectors: role === "admin" ? scopeSectors : [],
+          scope_cities:
+            role === "admin"
+              ? scopeCity.split(",").map((s) => s.trim()).filter(Boolean)
               : [],
         },
       });
@@ -254,6 +261,57 @@ export default function AdminCreateUser() {
               </>
             )}
 
+            {role === "admin" && (
+              <>
+                <Text style={styles.sectionLabel}>Périmètre du collègue</Text>
+                <Text style={styles.hint}>
+                  Limite ce qu'il voit dans son interface. Laisser vide pour un accès complet (super admin).
+                </Text>
+
+                <Text style={styles.label}>Secteurs autorisés</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: spacing.sm, paddingVertical: 4 }}
+                >
+                  {SECTORS.filter((s) => s !== "Tous").map((s) => {
+                    const sel = scopeSectors.includes(s);
+                    return (
+                      <Pressable
+                        key={s}
+                        testID={`cu-scope-sector-${s}`}
+                        onPress={() =>
+                          setScopeSectors((prev) =>
+                            prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]
+                          )
+                        }
+                        style={[styles.scopeChip, sel && styles.scopeChipSel]}
+                      >
+                        <Text
+                          style={[styles.scopeChipTxt, sel && styles.scopeChipTxtSel]}
+                        >
+                          {s}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+
+                <Text style={styles.label}>Régions / villes autorisées (séparées par virgule)</Text>
+                <TextInput
+                  testID="cu-scope-cities"
+                  value={scopeCity}
+                  onChangeText={setScopeCity}
+                  placeholder="Paris, Lyon, Marseille"
+                  placeholderTextColor={colors.muted}
+                  style={styles.input}
+                />
+                <Text style={styles.hint}>
+                  Il ne verra que les candidats, entreprises et réservations qui correspondent.
+                </Text>
+              </>
+            )}
+
             {error ? (
               <Text style={styles.error} testID="cu-error">
                 {error}
@@ -379,4 +437,17 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   toastTxt: { color: colors.onBrandPrimary, fontWeight: "700" },
+  scopeChip: {
+    flexShrink: 0,
+    height: 32,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+    justifyContent: "center",
+  },
+  scopeChipSel: { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
+  scopeChipTxt: { color: colors.onSurfaceTertiary, fontWeight: "600", fontSize: 12 },
+  scopeChipTxtSel: { color: colors.onBrandPrimary },
 });

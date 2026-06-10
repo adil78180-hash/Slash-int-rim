@@ -11,6 +11,7 @@ from typing import List, Optional, Literal
 import uuid
 from datetime import datetime, timezone, timedelta
 import jwt
+import re
 from passlib.context import CryptContext
 
 
@@ -87,6 +88,8 @@ class UserPublic(BaseModel):
     bio: Optional[str] = None
     skills: List[str] = []
     sectors: List[str] = []
+    scope_sectors: List[str] = []
+    scope_cities: List[str] = []
     active: bool = True
     created_at: datetime
 
@@ -210,6 +213,8 @@ def _user_to_public(doc: dict) -> UserPublic:
         bio=doc.get("bio"),
         skills=doc.get("skills", []) or [],
         sectors=doc.get("sectors", []) or [],
+        scope_sectors=doc.get("scope_sectors", []) or [],
+        scope_cities=doc.get("scope_cities", []) or [],
         active=doc.get("active", True),
         created_at=doc["created_at"],
     )
@@ -539,26 +544,135 @@ class AdminCreateUserIn(BaseModel):
     city: Optional[str] = None
     bio: Optional[str] = None
     skills: List[str] = []
+    scope_sectors: List[str] = []
+    scope_cities: List[str] = []
+
+
+class ScopeUpdate(BaseModel):
+    scope_sectors: List[str] = []
+    scope_cities: List[str] = []
+
+
+# ---- Scope helpers ----
+def _is_scoped(admin: dict) -> bool:
+    return bool(admin.get("scope_sectors")) or bool(admin.get("scope_cities"))
+
+
+def _scope_user_query(admin: dict) -> dict:
+    """Return Mongo query that limits non-admin users to the admin's scope.
+    Admins are always visible. Super admin (no scope) sees everyone."""
+    if not _is_scoped(admin):
+        return {}
+    secs = admin.get("scope_sectors") or []
+    cities = admin.get("scope_cities") or []
+    or_clauses = []
+    if secs:
+        or_clauses.append({"sectors": {"$in": secs}})
+    if cities:
+        regex = "|".join(re.escape(c) for c in cities)
+        or_clauses.append({"city": {"$regex": regex, "$options": "i"}})
+    if not or_clauses:
+        return {}
+    # Always include admins so colleagues can see each other.
+    return {"$or": [{"role": "admin"}, {"$and": [{"role": {"$ne": "admin"}}, {"$or": or_clauses}]}]}
+
+
+def _scope_mission_query(admin: dict, *, sector_field: str = "sector",
+                          location_field: str = "location") -> dict:
+    if not _is_scoped(admin):
+        return {}
+    secs = admin.get("scope_sectors") or []
+    cities = admin.get("scope_cities") or []
+    or_clauses = []
+    if secs:
+        or_clauses.append({sector_field: {"$in": secs}})
+    if cities:
+        regex = "|".join(re.escape(c) for c in cities)
+        or_clauses.append({location_field: {"$regex": regex, "$options": "i"}})
+    return {"$or": or_clauses} if or_clauses else {}
+
+
+def _doc_in_user_scope(doc: dict, admin: dict) -> bool:
+    if not _is_scoped(admin):
+        return True
+    if doc.get("role") == "admin":
+        return True
+    secs = set(admin.get("scope_sectors") or [])
+    cities = [c.lower() for c in (admin.get("scope_cities") or [])]
+    user_secs = set(doc.get("sectors") or [])
+    user_city = (doc.get("city") or "").lower()
+    if secs and user_secs & secs:
+        return True
+    if cities and any(c in user_city for c in cities):
+        return True
+    return False
+
+
+def _doc_in_mission_scope(doc: dict, admin: dict) -> bool:
+    if not _is_scoped(admin):
+        return True
+    secs = set(admin.get("scope_sectors") or [])
+    cities = [c.lower() for c in (admin.get("scope_cities") or [])]
+    if secs and doc.get("sector") in secs:
+        return True
+    sect_field = (doc.get("location") or doc.get("sector") or "").lower()
+    if cities and any(c in sect_field for c in cities):
+        return True
+    return False
+
+
+def _merge_query(*queries: dict) -> dict:
+    """AND-merge non-empty queries. Combines $or clauses safely via $and."""
+    clean = [q for q in queries if q]
+    if not clean:
+        return {}
+    if len(clean) == 1:
+        return clean[0]
+    return {"$and": clean}
 
 
 # ---- Dashboard ----
 @admin_router.get("/stats")
-async def admin_stats():
-    candidates = await db.users.count_documents({"role": "candidate"})
-    companies = await db.users.count_documents({"role": "company"})
-    admins = await db.users.count_documents({"role": "admin"})
-    active_users = await db.users.count_documents({"active": {"$ne": False}})
-    inactive_users = await db.users.count_documents({"active": False})
-    missions_open = await db.missions.count_documents({"status": "open"})
-    missions_suspended = await db.missions.count_documents({"status": "suspended"})
-    missions_closed = await db.missions.count_documents({"status": "closed"})
-    apps_pending = await db.applications.count_documents({"status": "pending"})
-    apps_accepted = await db.applications.count_documents({"status": "accepted"})
-    apps_rejected = await db.applications.count_documents({"status": "rejected"})
-    bookings_total = await db.bookings.count_documents({})
+async def admin_stats(admin=Depends(require_admin)):
+    user_scope = _scope_user_query(admin)
+    mission_scope = _scope_mission_query(admin)
+    booking_scope = _scope_mission_query(admin)
 
-    # Estimated revenue (sum of hours × rate × 12% commission proxy)
+    def m(extra: dict) -> dict:
+        return _merge_query(user_scope, extra)
+
+    def mm(extra: dict) -> dict:
+        return _merge_query(mission_scope, extra)
+
+    def mb(extra: dict) -> dict:
+        return _merge_query(booking_scope, extra)
+
+    candidates = await db.users.count_documents(m({"role": "candidate"}))
+    companies = await db.users.count_documents(m({"role": "company"}))
+    admins = await db.users.count_documents({"role": "admin"})
+    active_users = await db.users.count_documents(m({"active": {"$ne": False}}))
+    inactive_users = await db.users.count_documents(m({"active": False}))
+    missions_open = await db.missions.count_documents(mm({"status": "open"}))
+    missions_suspended = await db.missions.count_documents(mm({"status": "suspended"}))
+    missions_closed = await db.missions.count_documents(mm({"status": "closed"}))
+
+    # Applications scoped via parent mission
+    scoped_mission_ids: Optional[List[str]] = None
+    if _is_scoped(admin):
+        scoped_mission_ids = [
+            d["id"] async for d in db.missions.find(mission_scope, {"_id": 0, "id": 1})
+        ]
+        app_match = {"mission_id": {"$in": scoped_mission_ids}}
+    else:
+        app_match = {}
+
+    apps_pending = await db.applications.count_documents(_merge_query(app_match, {"status": "pending"}))
+    apps_accepted = await db.applications.count_documents(_merge_query(app_match, {"status": "accepted"}))
+    apps_rejected = await db.applications.count_documents(_merge_query(app_match, {"status": "rejected"}))
+    bookings_total = await db.bookings.count_documents(booking_scope)
+
     pipeline = [
+        {"$match": booking_scope} if booking_scope else {"$match": {}},
         {"$project": {
             "hours": {"$divide": [{"$subtract": ["$end_date", "$start_date"]}, 1000 * 3600]},
             "hourly_rate": 1,
@@ -593,6 +707,11 @@ async def admin_stats():
         },
         "bookings": {"total": bookings_total},
         "revenue": {"gross": round(gross, 2), "commission": commission, "currency": "EUR"},
+        "scope": {
+            "is_scoped": _is_scoped(admin),
+            "sectors": admin.get("scope_sectors") or [],
+            "cities": admin.get("scope_cities") or [],
+        },
     }
 
 
@@ -626,22 +745,32 @@ async def admin_trends(days: int = Query(7, ge=1, le=90)):
 
 
 @admin_router.get("/top-sectors")
-async def admin_top_sectors():
-    cursor = db.missions.aggregate([
+async def admin_top_sectors(admin=Depends(require_admin)):
+    pipeline = []
+    ms = _scope_mission_query(admin)
+    if ms:
+        pipeline.append({"$match": ms})
+    pipeline += [
         {"$group": {"_id": "$sector", "count": {"$sum": 1}}},
         {"$sort": {"count": -1}},
         {"$limit": 8},
-    ])
+    ]
+    cursor = db.missions.aggregate(pipeline)
     return {"items": [{"sector": d["_id"], "count": d["count"]} async for d in cursor]}
 
 
 @admin_router.get("/top-cities")
-async def admin_top_cities():
-    cursor = db.missions.aggregate([
+async def admin_top_cities(admin=Depends(require_admin)):
+    pipeline = []
+    ms = _scope_mission_query(admin)
+    if ms:
+        pipeline.append({"$match": ms})
+    pipeline += [
         {"$group": {"_id": "$location", "count": {"$sum": 1}}},
         {"$sort": {"count": -1}},
         {"$limit": 8},
-    ])
+    ]
+    cursor = db.missions.aggregate(pipeline)
     return {"items": [{"city": d["_id"], "count": d["count"]} async for d in cursor]}
 
 
@@ -667,6 +796,8 @@ async def admin_create_user(payload: AdminCreateUserIn, admin=Depends(require_ad
         "bio": payload.bio,
         "skills": payload.skills,
         "sectors": [],
+        "scope_sectors": payload.scope_sectors if payload.role == "admin" else [],
+        "scope_cities": payload.scope_cities if payload.role == "admin" else [],
         "active": True,
         "created_at": now,
     }
@@ -678,9 +809,28 @@ async def admin_create_user(payload: AdminCreateUserIn, admin=Depends(require_ad
     return _user_to_public(doc).dict()
 
 
+@admin_router.patch("/users/{user_id}/scope")
+async def admin_set_scope(user_id: str, payload: ScopeUpdate, admin=Depends(require_admin)):
+    target = await db.users.find_one({"id": user_id})
+    if not target:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable")
+    if target.get("role") != "admin":
+        raise HTTPException(status_code=400, detail="Le périmètre ne s'applique qu'aux admins")
+    await db.users.update_one({"id": user_id}, {"$set": {
+        "scope_sectors": payload.scope_sectors,
+        "scope_cities": payload.scope_cities,
+    }})
+    await log_activity("admin.user.scope", actor_id=admin["id"], target_type="user",
+                       target_id=user_id, meta={
+                           "scope_sectors": payload.scope_sectors,
+                           "scope_cities": payload.scope_cities,
+                       })
+    return {"ok": True}
+
+
 @admin_router.get("/users")
 async def admin_users(role: Optional[str] = None, q: Optional[str] = None,
-                      active: Optional[bool] = None):
+                      active: Optional[bool] = None, admin=Depends(require_admin)):
     query: dict = {}
     if role:
         query["role"] = role
@@ -693,14 +843,17 @@ async def admin_users(role: Optional[str] = None, q: Optional[str] = None,
             {"company_name": {"$regex": q, "$options": "i"}},
             {"city": {"$regex": q, "$options": "i"}},
         ]
-    docs = await db.users.find(query, {"_id": 0, "hashed_password": 0}).sort("created_at", -1).to_list(500)
+    final = _merge_query(_scope_user_query(admin), query)
+    docs = await db.users.find(final, {"_id": 0, "hashed_password": 0}).sort("created_at", -1).to_list(500)
     return {"items": [_user_to_public(d).dict() for d in docs]}
 
 
 @admin_router.get("/users/{user_id}")
-async def admin_user_detail(user_id: str):
+async def admin_user_detail(user_id: str, admin=Depends(require_admin)):
     doc = await db.users.find_one({"id": user_id}, {"_id": 0, "hashed_password": 0})
     if not doc:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable")
+    if not _doc_in_user_scope(doc, admin):
         raise HTTPException(status_code=404, detail="Utilisateur introuvable")
     user = _user_to_public(doc).dict()
     if doc["role"] == "company":
@@ -740,7 +893,8 @@ async def admin_promote(user_id: str, admin=Depends(require_admin)):
 
 # ---- Missions mgmt ----
 @admin_router.get("/missions")
-async def admin_missions(status: Optional[str] = None, q: Optional[str] = None):
+async def admin_missions(status: Optional[str] = None, q: Optional[str] = None,
+                          admin=Depends(require_admin)):
     query: dict = {}
     if status:
         query["status"] = status
@@ -750,15 +904,18 @@ async def admin_missions(status: Optional[str] = None, q: Optional[str] = None):
             {"location": {"$regex": q, "$options": "i"}},
             {"sector": {"$regex": q, "$options": "i"}},
         ]
-    docs = await db.missions.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
+    final = _merge_query(_scope_mission_query(admin), query)
+    docs = await db.missions.find(final, {"_id": 0}).sort("created_at", -1).to_list(500)
     items = [(await _enrich_mission(d)).dict() for d in docs]
     return {"items": items}
 
 
 @admin_router.get("/missions/{mission_id}/full")
-async def admin_mission_full(mission_id: str):
+async def admin_mission_full(mission_id: str, admin=Depends(require_admin)):
     doc = await db.missions.find_one({"id": mission_id}, {"_id": 0})
     if not doc:
+        raise HTTPException(status_code=404, detail="Mission introuvable")
+    if not _doc_in_mission_scope(doc, admin):
         raise HTTPException(status_code=404, detail="Mission introuvable")
     mission = (await _enrich_mission(doc)).dict()
     apps = await db.applications.find({"mission_id": mission_id}, {"_id": 0}).sort("created_at", -1).to_list(200)
@@ -784,7 +941,7 @@ async def admin_set_mission_status(mission_id: str, payload: StatusUpdate,
 
 # ---- Bookings ----
 @admin_router.get("/bookings")
-async def admin_bookings(q: Optional[str] = None):
+async def admin_bookings(q: Optional[str] = None, admin=Depends(require_admin)):
     query: dict = {}
     if q:
         query["$or"] = [
@@ -793,7 +950,8 @@ async def admin_bookings(q: Optional[str] = None):
             {"company_name": {"$regex": q, "$options": "i"}},
             {"location": {"$regex": q, "$options": "i"}},
         ]
-    docs = await db.bookings.find(query, {"_id": 0}).sort("start_date", -1).to_list(500)
+    final = _merge_query(_scope_mission_query(admin), query)
+    docs = await db.bookings.find(final, {"_id": 0}).sort("start_date", -1).to_list(500)
     return {"items": [BookingOut(**d).dict() for d in docs]}
 
 

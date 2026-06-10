@@ -22,6 +22,7 @@ type Stats = {
   applications: { pending: number; accepted: number; rejected: number; total: number };
   bookings: { total: number };
   revenue: { gross: number; commission: number; currency: string };
+  scope?: { is_scoped: boolean; sectors: string[]; cities: string[] };
 };
 
 type TrendDay = { date: string; count: number };
@@ -105,6 +106,24 @@ export default function AdminDashboard() {
             <Text style={styles.adminBadgeTxt}>ADMIN</Text>
           </View>
         </View>
+
+        {stats?.scope?.is_scoped && (
+          <View style={styles.scopeBanner} testID="scope-banner">
+            <Ionicons name="locate" size={16} color={colors.onBrandSecondary} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.scopeBannerTitle}>Périmètre limité</Text>
+              <Text style={styles.scopeBannerSub} numberOfLines={2}>
+                {(stats.scope.sectors.length > 0
+                  ? `Secteurs : ${stats.scope.sectors.join(", ")}`
+                  : "") +
+                  (stats.scope.sectors.length && stats.scope.cities.length ? " · " : "") +
+                  (stats.scope.cities.length > 0
+                    ? `Villes : ${stats.scope.cities.join(", ")}`
+                    : "")}
+              </Text>
+            </View>
+          </View>
+        )}
 
         {/* KPI grid */}
         <View style={styles.kpiGrid}>
@@ -324,6 +343,18 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   adminBadgeTxt: { color: colors.onBrandPrimary, fontWeight: "800", fontSize: 10, letterSpacing: 0.5 },
+  scopeBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.brandSecondary,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.brandPrimary,
+  },
+  scopeBannerTitle: { color: colors.onBrandSecondary, fontWeight: "800", fontSize: 12 },
+  scopeBannerSub: { color: colors.onBrandSecondary, fontSize: 12, marginTop: 2 },
   kpiGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   kpiCard: {
     width: "48%",
