@@ -24,6 +24,10 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Internal-only escape hatch: set EXPO_PUBLIC_SHOW_DEMO=1 in the env to
+  // re-enable the one-tap demo login buttons. Off by default in production.
+  const showDemo = process.env.EXPO_PUBLIC_SHOW_DEMO === "1";
+
   const handleLogin = async () => {
     setError(null);
     setLoading(true);
@@ -118,29 +122,31 @@ export default function Login() {
               )}
             </Pressable>
 
-            <View style={styles.demoRow}>
-              <Pressable
-                testID="demo-candidate-btn"
-                style={styles.demoBtn}
-                onPress={() => fillDemo("candidate")}
-              >
-                <Text style={styles.demoTxt}>Candidat</Text>
-              </Pressable>
-              <Pressable
-                testID="demo-company-btn"
-                style={styles.demoBtn}
-                onPress={() => fillDemo("company")}
-              >
-                <Text style={styles.demoTxt}>Entreprise</Text>
-              </Pressable>
-              <Pressable
-                testID="demo-admin-btn"
-                style={[styles.demoBtn, { backgroundColor: colors.brandPrimary }]}
-                onPress={() => fillDemo("admin")}
-              >
-                <Text style={[styles.demoTxt, { color: colors.onBrandPrimary }]}>Admin</Text>
-              </Pressable>
-            </View>
+            {showDemo && (
+              <View style={styles.demoRow}>
+                <Pressable
+                  testID="demo-candidate-btn"
+                  style={styles.demoBtn}
+                  onPress={() => fillDemo("candidate")}
+                >
+                  <Text style={styles.demoTxt}>Candidat</Text>
+                </Pressable>
+                <Pressable
+                  testID="demo-company-btn"
+                  style={styles.demoBtn}
+                  onPress={() => fillDemo("company")}
+                >
+                  <Text style={styles.demoTxt}>Entreprise</Text>
+                </Pressable>
+                <Pressable
+                  testID="demo-admin-btn"
+                  style={[styles.demoBtn, { backgroundColor: colors.brandPrimary }]}
+                  onPress={() => fillDemo("admin")}
+                >
+                  <Text style={[styles.demoTxt, { color: colors.onBrandPrimary }]}>Admin</Text>
+                </Pressable>
+              </View>
+            )}
           </View>
 
           <View style={styles.signupRow}>
