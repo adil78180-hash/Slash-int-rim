@@ -1,0 +1,61 @@
+{
+  "summary": "Backend API tests for Slash Intérim executed via pytest (39 tests). 36 passed (92.3%). All functional flows pass: auth (register/login/me, 401 paths), profile update, missions listing + filters (sector/q/city) + single + 404, company-only creation, candidate-only apply, duplicate-apply 400, role restrictions on /mine/list and /applications/me, accept→booking creation, reject status flip, /bookings/me role-filtered, and no '_id' leak across responses. The 3 failures are the seeded demo accounts (intentional regression caught): the @ sign is missing in /app/backend/server.py seed (lines 481/495/509) — emails are literally '[email protected]', '[email protected]', '[email protected]' which Pydantic EmailStr correctly rejects (HTTP 422 on login). The agent_to_agent context note pre-warned about this; tests pass fully when registering fresh accounts.",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "seed_demo_data (server.py:478-521)",
+        "issue": "Seeded demo user emails are stored without '@' sign — values are literally '[email protected]', '[email protected]', '[email protected]'. Login returns 422 (Pydantic EmailStr validation) so the demo accounts advertised in the PRD are unusable. Restore @ in lines 481, 495, 509 (e.g., '[email protected]'). Once fixed, also re-seed (db.users currently has the broken docs; the `count_documents>0` guard will skip re-seeding, so either drop the users collection or upsert/migrate).",
+        "priority": "HIGH"
+      }
+    ],
+    "minor": [
+      {
+        "endpoint": "GET /api/missions/{mission_id}/applications",
+        "issue": "Non-owner company receives 404 'Mission introuvable' (combined check `not mission or mission.company_id != user.id`). Functionally safe but the spec says 'forbidden for non-owner' — consider 403 for clearer semantics. Tests accept both 403/404."
+      },
+      {
+        "endpoint": "POST /api/applications/{id}/reject",
+        "issue": "Returns {'ok': true} with no response_model; consider adding a response_model for consistency with /accept."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_backend.py",
+    "/app/backend/tests/conftest.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Fix /app/backend/server.py seed emails: add the missing '@' on lines 481, 495, 509 ([email protected], [email protected], [email protected]).",
+    "Because seed_demo_data() is guarded by `users.count_documents({}) > 0`, the broken users will persist after a code-only fix. Either (a) one-time drop db.users on startup, or (b) make the seed idempotent (upsert by id / email), or (c) manually clear the users collection so re-seed runs.",
+    "Optional: return 403 instead of 404 from GET /api/missions/{id}/applications when company is not the owner, for clearer role-based semantics.",
+    "Optional: add response_model to POST /api/applications/{id}/reject for OpenAPI consistency."
+  ],
+  "critical_code_review_comments": [
+    "server.py — 660 lines, fine (<700). Async/await usage correct on all DB calls.",
+    "All Mongo queries correctly exclude `_id` via projection or strip on return; verified no ObjectId leaks in any tested endpoint.",
+    "JWT secret has a fallback default 'flexiwork-dev-secret-change-me' (server.py:26). Acceptable for dev but should be required (env-only) for production.",
+    "require_role() is defined but never used; role checks are done inline. Dead code — consider removing.",
+    "Pydantic v2 .dict() is deprecated; profile update uses payload.dict() (server.py:259) — switch to .model_dump(exclude_none=True).",
+    "Seed data uses `count_documents>0` guard — not idempotent; if collection is partially populated or has data shape changes, seed won't repair it (exactly the trap that surfaced this bug)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/conftest.py (new)",
+    "/app/backend/tests/test_backend.py (new)",
+    "/app/memory/test_credentials.md (documented broken seed + workaround)"
+  ],
+  "success_rate": {
+    "backend": "92.3% (36/39). All functional flows 100% pass; only the 3 parameterised seeded-login tests fail due to the seed-data bug above.",
+    "frontend": "not tested (backend-only scope)"
+  },
+  "seed_data_creation": "No seed data created. Tests use uuid-suffixed throwaway accounts (test_cand_<hex>, test_comp_<hex>, test_cand2_<hex>, test_comp2_<hex>) and a TEST mission. Data is left in DB; not destructive to seeded demo collection.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use EXPO_PUBLIC_BACKEND_URL from /app/frontend/.env. Run: `cd /app/backend && pytest tests/test_backend.py -v`. After main agent fixes the seed (server.py:481/495/509), the 3 TestSeededAccounts cases should turn green without further changes. Note: if the broken users are still in MongoDB, you must drop db.users (or make the seed idempotent) before they will re-seed correctly.",
+  "rca_of_issue": "ROOT CAUSE: /app/backend/server.py:481 has `\"email\": \"[email protected]\"` (the @ sign was stripped by Cloudflare email obfuscation when pasted). Same on lines 495 and 509. REPRODUCE: POST /api/auth/login with body {\"email\": \"[email protected]\", \"password\": \"demo1234\"} → 422 'value is not a valid email address: An email address must have an @-sign.'. MITIGATION: (1) restore '@' in the three seed records, (2) clear db.users (or upsert by id) because `seed_demo_data` only runs when users count is 0."
+}

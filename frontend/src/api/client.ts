@@ -1,0 +1,130 @@
+import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
+
+const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
+
+const TOKEN_KEY = "slash_interim_token";
+
+export async function saveToken(token: string) {
+  if (Platform.OS === "web") {
+    try {
+      localStorage.setItem(TOKEN_KEY, token);
+    } catch {}
+    return;
+  }
+  await SecureStore.setItemAsync(TOKEN_KEY, token);
+}
+
+export async function loadToken(): Promise<string | null> {
+  if (Platform.OS === "web") {
+    try {
+      return localStorage.getItem(TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  }
+  return await SecureStore.getItemAsync(TOKEN_KEY);
+}
+
+export async function clearToken() {
+  if (Platform.OS === "web") {
+    try {
+      localStorage.removeItem(TOKEN_KEY);
+    } catch {}
+    return;
+  }
+  await SecureStore.deleteItemAsync(TOKEN_KEY);
+}
+
+type Options = {
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  body?: any;
+  auth?: boolean;
+};
+
+export async function api<T = any>(path: string, opts: Options = {}): Promise<T> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (opts.auth !== false) {
+    const t = await loadToken();
+    if (t) headers["Authorization"] = `Bearer ${t}`;
+  }
+  const res = await fetch(`${BASE}/api${path}`, {
+    method: opts.method || "GET",
+    headers,
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) {
+    const detail = data?.detail || `HTTP ${res.status}`;
+    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+  }
+  return data as T;
+}
+
+export type Role = "candidate" | "company";
+
+export type User = {
+  id: string;
+  email: string;
+  role: Role;
+  full_name?: string | null;
+  company_name?: string | null;
+  phone?: string | null;
+  city?: string | null;
+  bio?: string | null;
+  skills: string[];
+  sectors: string[];
+  created_at: string;
+};
+
+export type Mission = {
+  id: string;
+  company_id: string;
+  company_name?: string | null;
+  title: string;
+  sector: string;
+  description: string;
+  location: string;
+  start_date: string;
+  end_date: string;
+  hourly_rate: number;
+  required_count: number;
+  requirements: string[];
+  status: string;
+  created_at: string;
+};
+
+export type Application = {
+  id: string;
+  mission_id: string;
+  candidate_id: string;
+  candidate_name?: string | null;
+  candidate_email?: string | null;
+  candidate_city?: string | null;
+  candidate_skills: string[];
+  mission_title?: string | null;
+  mission_sector?: string | null;
+  mission_location?: string | null;
+  mission_start?: string | null;
+  mission_end?: string | null;
+  status: string;
+  message?: string | null;
+  created_at: string;
+};
+
+export type Booking = {
+  id: string;
+  mission_id: string;
+  mission_title: string;
+  candidate_id: string;
+  candidate_name?: string | null;
+  company_id: string;
+  company_name?: string | null;
+  location: string;
+  start_date: string;
+  end_date: string;
+  hourly_rate: number;
+  status: string;
+  created_at: string;
+};

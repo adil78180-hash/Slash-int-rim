@@ -1,0 +1,195 @@
+import { useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  ActivityIndicator,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Link, router } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { useAuth } from "@/src/context/AuthContext";
+import { colors, radius, spacing } from "@/src/theme";
+
+export default function Login() {
+  const { signIn } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleLogin = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      await signIn(email.trim(), password);
+      router.replace("/(tabs)");
+    } catch (e: any) {
+      setError(e.message || "Erreur de connexion");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fillDemo = (kind: "candidate" | "company") => {
+    setEmail(kind === "candidate" ? "[email protected]" : "[email protected]");
+    setPassword("demo1234");
+  };
+
+  return (
+    <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={{ flex: 1 }}
+      >
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          <View style={styles.brandBlock}>
+            <View style={styles.logo} testID="brand-logo">
+              <Ionicons name="briefcase" size={28} color={colors.onBrandPrimary} />
+            </View>
+            <Text style={styles.brand}>Slash Intérim</Text>
+            <Text style={styles.tagline}>Votre agence d'intérim, en poche.</Text>
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.h1}>Connexion</Text>
+
+            <Text style={styles.label}>Email</Text>
+            <TextInput
+              testID="login-email-input"
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              placeholder="[email protected]"
+              placeholderTextColor={colors.muted}
+              style={styles.input}
+            />
+
+            <Text style={styles.label}>Mot de passe</Text>
+            <TextInput
+              testID="login-password-input"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              placeholder="••••••••"
+              placeholderTextColor={colors.muted}
+              style={styles.input}
+            />
+
+            {error ? (
+              <Text style={styles.errorTxt} testID="login-error">
+                {error}
+              </Text>
+            ) : null}
+
+            <Pressable
+              testID="login-submit-button"
+              onPress={handleLogin}
+              disabled={loading || !email || !password}
+              style={({ pressed }) => [
+                styles.primaryBtn,
+                (loading || !email || !password) && { opacity: 0.6 },
+                pressed && { opacity: 0.85 },
+              ]}
+            >
+              {loading ? (
+                <ActivityIndicator color={colors.onBrandPrimary} />
+              ) : (
+                <Text style={styles.primaryBtnTxt}>Se connecter</Text>
+              )}
+            </Pressable>
+
+            <View style={styles.demoRow}>
+              <Pressable
+                testID="demo-candidate-btn"
+                style={styles.demoBtn}
+                onPress={() => fillDemo("candidate")}
+              >
+                <Text style={styles.demoTxt}>Démo Candidat</Text>
+              </Pressable>
+              <Pressable
+                testID="demo-company-btn"
+                style={styles.demoBtn}
+                onPress={() => fillDemo("company")}
+              >
+                <Text style={styles.demoTxt}>Démo Entreprise</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={styles.signupRow}>
+            <Text style={styles.signupTxt}>Pas encore de compte ?</Text>
+            <Link href="/(auth)/register" asChild>
+              <Pressable testID="goto-register-link">
+                <Text style={styles.signupLink}> S'inscrire</Text>
+              </Pressable>
+            </Link>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.surface },
+  scroll: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.xl },
+  brandBlock: { alignItems: "center", marginTop: spacing.xl, gap: spacing.sm },
+  logo: {
+    width: 56,
+    height: 56,
+    borderRadius: radius.md,
+    backgroundColor: colors.brandPrimary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  brand: { fontSize: 24, fontWeight: "700", color: colors.onSurface },
+  tagline: { fontSize: 14, color: colors.muted },
+  card: {
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  h1: { fontSize: 22, fontWeight: "700", color: colors.onSurface, marginBottom: spacing.sm },
+  label: { fontSize: 13, color: colors.onSurfaceTertiary, marginTop: spacing.sm },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
+    fontSize: 16,
+    color: colors.onSurface,
+    backgroundColor: colors.surface,
+  },
+  primaryBtn: {
+    marginTop: spacing.lg,
+    backgroundColor: colors.brandPrimary,
+    paddingVertical: 14,
+    borderRadius: radius.md,
+    alignItems: "center",
+  },
+  primaryBtnTxt: { color: colors.onBrandPrimary, fontWeight: "700", fontSize: 16 },
+  errorTxt: { color: colors.error, marginTop: spacing.sm, fontSize: 13 },
+  demoRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.md },
+  demoBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    backgroundColor: colors.brandSecondary,
+    alignItems: "center",
+  },
+  demoTxt: { color: colors.onBrandSecondary, fontWeight: "600", fontSize: 13 },
+  signupRow: { flexDirection: "row", justifyContent: "center", alignItems: "center" },
+  signupTxt: { color: colors.muted, fontSize: 14 },
+  signupLink: { color: colors.brandPrimary, fontWeight: "700", fontSize: 14 },
+});
