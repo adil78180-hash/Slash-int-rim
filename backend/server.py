@@ -529,6 +529,18 @@ class SectorIn(BaseModel):
     name: str
 
 
+class AdminCreateUserIn(BaseModel):
+    email: EmailStr
+    password: str = Field(..., min_length=6)
+    role: Role  # candidate, company, or admin
+    full_name: Optional[str] = None
+    company_name: Optional[str] = None
+    phone: Optional[str] = None
+    city: Optional[str] = None
+    bio: Optional[str] = None
+    skills: List[str] = []
+
+
 # ---- Dashboard ----
 @admin_router.get("/stats")
 async def admin_stats():
@@ -634,6 +646,38 @@ async def admin_top_cities():
 
 
 # ---- Users mgmt ----
+@admin_router.post("/users")
+async def admin_create_user(payload: AdminCreateUserIn, admin=Depends(require_admin)):
+    existing = await db.users.find_one({"email": payload.email.lower()})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email déjà utilisé")
+    if payload.role == "company" and not (payload.company_name or "").strip():
+        raise HTTPException(status_code=400, detail="Nom de l'entreprise requis")
+    uid = str(uuid.uuid4())
+    now = datetime.now(timezone.utc)
+    doc = {
+        "id": uid,
+        "email": payload.email.lower(),
+        "hashed_password": hash_password(payload.password),
+        "role": payload.role,
+        "full_name": payload.full_name,
+        "company_name": payload.company_name,
+        "phone": payload.phone,
+        "city": payload.city,
+        "bio": payload.bio,
+        "skills": payload.skills,
+        "sectors": [],
+        "active": True,
+        "created_at": now,
+    }
+    await db.users.insert_one(doc)
+    await log_activity(
+        "admin.user.create", actor_id=admin["id"], target_type="user",
+        target_id=uid, meta={"role": payload.role, "email": payload.email.lower()},
+    )
+    return _user_to_public(doc).dict()
+
+
 @admin_router.get("/users")
 async def admin_users(role: Optional[str] = None, q: Optional[str] = None,
                       active: Optional[bool] = None):

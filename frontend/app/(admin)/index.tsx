@@ -9,7 +9,7 @@ import {
   Pressable,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { api } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
@@ -152,6 +152,34 @@ export default function AdminDashboard() {
           <View style={styles.revenueIcon}>
             <Ionicons name="trending-up" size={32} color={colors.onBrandPrimary} />
           </View>
+        </View>
+
+        {/* Quick actions */}
+        <View style={styles.quickRow}>
+          <Pressable
+            testID="quick-create-candidate"
+            style={styles.quickBtn}
+            onPress={() => router.push("/admin-create-user?role=candidate")}
+          >
+            <Ionicons name="person-add" size={20} color={colors.brandPrimary} />
+            <Text style={styles.quickTxt}>Nouvel intérimaire</Text>
+          </Pressable>
+          <Pressable
+            testID="quick-create-company"
+            style={styles.quickBtn}
+            onPress={() => router.push("/admin-create-user?role=company")}
+          >
+            <Ionicons name="business" size={20} color={colors.brandPrimary} />
+            <Text style={styles.quickTxt}>Nouvelle entreprise</Text>
+          </Pressable>
+          <Pressable
+            testID="quick-create-admin"
+            style={styles.quickBtn}
+            onPress={() => router.push("/admin-create-user?role=admin")}
+          >
+            <Ionicons name="shield-checkmark" size={20} color={colors.brandPrimary} />
+            <Text style={styles.quickTxt}>Ajouter admin</Text>
+          </Pressable>
         </View>
 
         {/* Trend chart */}
@@ -328,6 +356,25 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.18)",
     alignItems: "center",
     justifyContent: "center",
+  },
+  quickRow: { flexDirection: "row", gap: spacing.sm },
+  quickBtn: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xs,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  quickTxt: {
+    color: colors.onSurface,
+    fontSize: 11,
+    fontWeight: "700",
+    textAlign: "center",
   },
   section: {
     backgroundColor: colors.surfaceSecondary,
