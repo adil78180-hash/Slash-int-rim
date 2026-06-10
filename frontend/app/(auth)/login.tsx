@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -59,10 +60,12 @@ export default function Login() {
       >
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.brandBlock}>
-            <View style={styles.logo} testID="brand-logo">
-              <Ionicons name="briefcase" size={28} color={colors.onBrandPrimary} />
-            </View>
-            <Text style={styles.brand}>Slash Intérim</Text>
+            <Image
+              testID="brand-logo"
+              source={require("../../assets/slash-logo.jpeg")}
+              style={styles.logoImg}
+              resizeMode="contain"
+            />
             <Text style={styles.tagline}>Votre agence d'intérim, en poche.</Text>
           </View>
 
@@ -158,15 +161,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.surface },
   scroll: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.xl },
   brandBlock: { alignItems: "center", marginTop: spacing.xl, gap: spacing.sm },
-  logo: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.md,
-    backgroundColor: colors.brandPrimary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  brand: { fontSize: 24, fontWeight: "700", color: colors.onSurface },
+  logoImg: { width: 220, height: 110 },
   tagline: { fontSize: 14, color: colors.muted },
   card: {
     backgroundColor: colors.surfaceSecondary,
