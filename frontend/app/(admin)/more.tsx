@@ -418,6 +418,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   toastTxt: { color: colors.onSurfaceInverse, fontWeight: "600" },
-});
-efRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xs },
+  label: { fontSize: 12, color: colors.onSurfaceTertiary, marginTop: spacing.sm },
+  hint: { fontSize: 11, color: colors.muted, marginTop: 6 },
+  coefRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xs },
 });
