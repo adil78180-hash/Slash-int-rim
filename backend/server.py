@@ -578,6 +578,11 @@ class StatusUpdate(BaseModel):
     status: str
 
 
+class RateUpdate(BaseModel):
+    hourly_rate: float = Field(..., ge=20.0,
+                                description="Taux horaire entreprise, minimum 20 €/h")
+
+
 class ActiveUpdate(BaseModel):
     active: bool
 
@@ -1056,6 +1061,19 @@ async def admin_set_mission_status(mission_id: str, payload: StatusUpdate,
                        target_type="mission", target_id=mission_id,
                        meta={"status": payload.status})
     return {"ok": True, "status": payload.status}
+
+
+@admin_router.patch("/missions/{mission_id}/rate")
+async def admin_set_mission_rate(mission_id: str, payload: RateUpdate,
+                                  admin=Depends(require_admin)):
+    res = await db.missions.update_one({"id": mission_id},
+                                        {"$set": {"hourly_rate": payload.hourly_rate}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Mission introuvable")
+    await log_activity("admin.mission.rate", actor_id=admin["id"],
+                       target_type="mission", target_id=mission_id,
+                       meta={"hourly_rate": payload.hourly_rate})
+    return {"ok": True, "hourly_rate": payload.hourly_rate}
 
 
 # ---- Bookings ----

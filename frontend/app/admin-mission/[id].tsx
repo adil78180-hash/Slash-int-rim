@@ -5,6 +5,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -30,6 +31,9 @@ export default function AdminMissionDetail() {
   const [mission, setMission] = useState<Full | null>(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
+  const [editingRate, setEditingRate] = useState(false);
+  const [rateInput, setRateInput] = useState("");
+  const [savingRate, setSavingRate] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -61,6 +65,30 @@ export default function AdminMissionDetail() {
       await load();
     } catch (e: any) {
       showToast(e.message || "Erreur");
+    }
+  };
+
+  const handleSaveRate = async () => {
+    if (!mission) return;
+    const v = parseFloat((rateInput || "").replace(",", "."));
+    if (!isFinite(v) || v < 20) {
+      showToast("Tarif minimum 20 €/h");
+      return;
+    }
+    setSavingRate(true);
+    try {
+      await api(`/admin/missions/${mission.id}/rate`, {
+        method: "PATCH",
+        body: { hourly_rate: v },
+      });
+      showToast(`Tarif mis à jour : ${v.toFixed(2)} €/h`);
+      setEditingRate(false);
+      setRateInput("");
+      await load();
+    } catch (e: any) {
+      showToast(e.message || "Erreur");
+    } finally {
+      setSavingRate(false);
     }
   };
 
@@ -239,7 +267,30 @@ const styles = StyleSheet.create({
   statusBadgeTxt: { color: "#fff", fontSize: 11, fontWeight: "800" },
   title: { color: colors.onBrandPrimary, fontSize: 20, fontWeight: "800", marginTop: 4 },
   company: { color: colors.brandTertiary, fontSize: 13 },
-  rate: { color: colors.onBrandPrimary, fontSize: 22, fontWeight: "800", marginTop: spacing.sm },
+  rate: { color: colors.onBrandPrimary, fontSize: 22, fontWeight: "800" },
+  rateDisplay: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: spacing.sm },
+  rateEditRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs, marginTop: spacing.sm },
+  rateInput: {
+    backgroundColor: "rgba(255,255,255,0.18)",
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    color: colors.onBrandPrimary,
+    fontSize: 18,
+    fontWeight: "800",
+    minWidth: 100,
+  },
+  rateUnit: { color: colors.onBrandPrimary, fontSize: 14, fontWeight: "700" },
+  rateSaveBtn: {
+    width: 32, height: 32, borderRadius: 16,
+    backgroundColor: colors.onBrandPrimary,
+    alignItems: "center", justifyContent: "center",
+  },
+  rateCancelBtn: {
+    width: 32, height: 32, borderRadius: 16,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    alignItems: "center", justifyContent: "center",
+  },
   actionsRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm },
   statusBtn: {
     flex: 1,
@@ -279,6 +330,30 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   appName: { color: colors.onSurface, fontWeight: "700", fontSize: 13 },
+  appMeta: { color: colors.muted, fontSize: 11, marginTop: 2 },
+  statusMini: {
+    color: colors.onSurfaceTertiary,
+    fontSize: 11,
+    fontWeight: "700",
+    backgroundColor: colors.surfaceTertiary,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+  },
+  empty: { color: colors.muted, fontSize: 13, fontStyle: "italic" },
+  toast: {
+    position: "absolute",
+    bottom: 24,
+    left: spacing.lg,
+    right: spacing.lg,
+    backgroundColor: colors.surfaceInverse,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    alignItems: "center",
+  },
+  toastTxt: { color: colors.onSurfaceInverse, fontWeight: "600" },
+});
+ce, fontWeight: "700", fontSize: 13 },
   appMeta: { color: colors.muted, fontSize: 11, marginTop: 2 },
   statusMini: {
     color: colors.onSurfaceTertiary,
