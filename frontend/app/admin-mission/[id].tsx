@@ -154,6 +154,57 @@ export default function AdminMissionDetail() {
           ))}
         </View>
 
+        {/* Edit rate button — explicit & always visible */}
+        <Pressable
+          testID="open-edit-rate-btn"
+          onPress={() => { setRateInput(mission.hourly_rate.toFixed(2)); setEditingRate(true); }}
+          style={styles.editRateRow}
+        >
+          <Ionicons name="cash-outline" size={20} color={colors.brandPrimary} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.editRateLabel}>Modifier le tarif horaire</Text>
+            <Text style={styles.editRateValue}>
+              Actuel : {mission.hourly_rate.toFixed(2)} €/h
+            </Text>
+          </View>
+          <Ionicons name="create-outline" size={20} color={colors.brandPrimary} />
+        </Pressable>
+
+        {editingRate && (
+          <View style={styles.editRateForm} testID="rate-edit-form">
+            <Text style={styles.editRateFormLabel}>Nouveau tarif (€/h, min 20)</Text>
+            <View style={styles.editRateFormRow}>
+              <TextInput
+                testID="rate-input"
+                value={rateInput}
+                onChangeText={setRateInput}
+                keyboardType="decimal-pad"
+                placeholder={mission.hourly_rate.toFixed(2)}
+                placeholderTextColor={colors.muted}
+                style={styles.editRateInput}
+                autoFocus
+              />
+              <Pressable
+                testID="save-rate-btn"
+                onPress={handleSaveRate}
+                disabled={savingRate}
+                style={[styles.editRateSave, savingRate && { opacity: 0.6 }]}
+              >
+                <Text style={styles.editRateSaveTxt}>
+                  {savingRate ? "..." : "Enregistrer"}
+                </Text>
+              </Pressable>
+              <Pressable
+                testID="cancel-rate-btn"
+                onPress={() => { setEditingRate(false); setRateInput(""); }}
+                style={styles.editRateCancel}
+              >
+                <Ionicons name="close" size={18} color={colors.onSurface} />
+              </Pressable>
+            </View>
+          </View>
+        )}
+
         {/* Info */}
         <View style={styles.infoGrid}>
           <InfoTile icon="location-outline" label="Lieu" value={mission.location} />
@@ -267,28 +318,53 @@ const styles = StyleSheet.create({
   statusBadgeTxt: { color: "#fff", fontSize: 11, fontWeight: "800" },
   title: { color: colors.onBrandPrimary, fontSize: 20, fontWeight: "800", marginTop: 4 },
   company: { color: colors.brandTertiary, fontSize: 13 },
-  rate: { color: colors.onBrandPrimary, fontSize: 22, fontWeight: "800" },
-  rateDisplay: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: spacing.sm },
-  rateEditRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs, marginTop: spacing.sm },
-  rateInput: {
-    backgroundColor: "rgba(255,255,255,0.18)",
+  rate: { color: colors.onBrandPrimary, fontSize: 22, fontWeight: "800", marginTop: spacing.sm },
+  rateEditRow: { marginTop: spacing.sm },
+  rateUnit: { color: colors.brandTertiary, fontSize: 13, fontWeight: "600", fontStyle: "italic" },
+  editRateRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    backgroundColor: colors.brandSecondary,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.brandPrimary,
+    marginTop: spacing.sm,
+  },
+  editRateLabel: { color: colors.onSurface, fontWeight: "700", fontSize: 14 },
+  editRateValue: { color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 },
+  editRateForm: {
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  editRateFormLabel: { fontSize: 12, color: colors.onSurfaceTertiary, marginBottom: spacing.xs },
+  editRateFormRow: { flexDirection: "row", gap: spacing.sm, alignItems: "center" },
+  editRateInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.border,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-    color: colors.onBrandPrimary,
-    fontSize: 18,
-    fontWeight: "800",
-    minWidth: 100,
+    paddingVertical: 10,
+    fontSize: 16,
+    fontWeight: "700",
+    color: colors.onSurface,
+    backgroundColor: colors.surface,
   },
-  rateUnit: { color: colors.onBrandPrimary, fontSize: 14, fontWeight: "700" },
-  rateSaveBtn: {
-    width: 32, height: 32, borderRadius: 16,
-    backgroundColor: colors.onBrandPrimary,
-    alignItems: "center", justifyContent: "center",
+  editRateSave: {
+    backgroundColor: colors.brandPrimary,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    borderRadius: radius.md,
   },
-  rateCancelBtn: {
-    width: 32, height: 32, borderRadius: 16,
-    backgroundColor: "rgba(255,255,255,0.18)",
+  editRateSaveTxt: { color: colors.onBrandPrimary, fontWeight: "700", fontSize: 13 },
+  editRateCancel: {
+    width: 38, height: 38, borderRadius: radius.md,
+    backgroundColor: colors.surfaceTertiary,
     alignItems: "center", justifyContent: "center",
   },
   actionsRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm },
