@@ -117,7 +117,8 @@ class MissionIn(BaseModel):
     location: str
     start_date: datetime
     end_date: datetime
-    hourly_rate: float
+    hourly_rate: float = Field(..., ge=20.0,
+                                description="Taux horaire brut, minimum 20 €/h")
     required_count: int = 1
     requirements: List[str] = []
 
@@ -560,6 +561,13 @@ async def get_sectors():
     return {"sectors": ["Hôtellerie", "Restauration", "Logistique", "BTP", "Industrie", "Vente", "Bureau", "Santé"]}
 
 
+@api_router.get("/settings")
+async def public_settings():
+    """Public read of the global commission coefficient so the frontend can
+    compute candidate net rates consistently."""
+    return {"commission_coefficient": await get_commission()}
+
+
 # ====================================================================
 # ============================ ADMIN ROUTES ==========================
 # ====================================================================
@@ -578,6 +586,24 @@ class SectorIn(BaseModel):
     name: str
 
 
+# ---- Settings (singleton) ----
+DEFAULT_COMMISSION = 1.70
+
+
+class SettingsUpdate(BaseModel):
+    commission_coefficient: float = Field(..., ge=1.0, le=5.0)
+
+
+async def get_commission() -> float:
+    doc = await db.settings.find_one({"key": "global"}, {"_id": 0})
+    if not doc or "commission_coefficient" not in doc:
+        return DEFAULT_COMMISSION
+    try:
+        return float(doc["commission_coefficient"])
+    except (TypeError, ValueError):
+        return DEFAULT_COMMISSION
+
+
 class AdminMissionIn(BaseModel):
     company_id: str
     title: str
@@ -586,7 +612,8 @@ class AdminMissionIn(BaseModel):
     location: str
     start_date: datetime
     end_date: datetime
-    hourly_rate: float
+    hourly_rate: float = Field(..., ge=20.0,
+                                description="Taux horaire brut, minimum 20 €/h")
     required_count: int = 1
     requirements: List[str] = []
 
@@ -1076,6 +1103,25 @@ async def admin_sector_delete(name: str, admin=Depends(require_admin)):
     await log_activity("admin.sector.delete", actor_id=admin["id"],
                        target_type="sector", meta={"name": name})
     return {"ok": True}
+
+
+# ---- Settings (singleton) ----
+@admin_router.get("/settings")
+async def admin_get_settings():
+    return {"commission_coefficient": await get_commission(), "default": DEFAULT_COMMISSION}
+
+
+@admin_router.patch("/settings")
+async def admin_set_settings(payload: SettingsUpdate, admin=Depends(require_admin)):
+    coef = round(float(payload.commission_coefficient), 4)
+    await db.settings.update_one(
+        {"key": "global"},
+        {"$set": {"commission_coefficient": coef, "updated_at": datetime.now(timezone.utc)}},
+        upsert=True,
+    )
+    await log_activity("admin.settings.commission", actor_id=admin["id"],
+                       target_type="settings", meta={"commission_coefficient": coef})
+    return {"ok": True, "commission_coefficient": coef}
 
 
 # ---- Activity logs ----

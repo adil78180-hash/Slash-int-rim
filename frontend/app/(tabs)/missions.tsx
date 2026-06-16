@@ -17,9 +17,10 @@ import { api, Mission } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, radius, SECTORS, spacing } from "@/src/theme";
 import { formatDate } from "@/src/utils/format";
+import { formatRate } from "@/src/utils/format";
 
 export default function MissionsTab() {
-  const { user } = useAuth();
+  const { user, commission } = useAuth();
   const isCompany = user?.role === "company";
   const [missions, setMissions] = useState<Mission[]>([]);
   const [sector, setSector] = useState<string>("Tous");
@@ -142,7 +143,7 @@ export default function MissionsTab() {
                 <View style={styles.sectorChip}>
                   <Text style={styles.sectorChipTxt}>{item.sector}</Text>
                 </View>
-                <Text style={styles.rate}>{item.hourly_rate.toFixed(2)} €/h</Text>
+                <Text style={styles.rate}>{formatRate(item.hourly_rate, !isCompany, commission)}</Text>
               </View>
               <Text style={styles.cardTitle} numberOfLines={2}>
                 {item.title}

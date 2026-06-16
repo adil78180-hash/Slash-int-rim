@@ -70,7 +70,7 @@ export default function Login() {
               style={styles.logoImg}
               resizeMode="contain"
             />
-            <Text style={styles.tagline}>Votre agence d'intérim, en poche.</Text>
+            <Text style={styles.tagline}>Votre agence d'intérim, dans la poche.</Text>
           </View>
 
           <View style={styles.card}>

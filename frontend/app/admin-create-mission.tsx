@@ -78,6 +78,10 @@ export default function AdminCreateMission() {
       setError("Veuillez remplir tous les champs requis.");
       return;
     }
+    if (rate < 20) {
+      setError("Le taux horaire brut doit être d'au moins 20 €/h.");
+      return;
+    }
     const start = new Date(startDate);
     const end = new Date(endDate);
     if (isNaN(start.getTime()) || isNaN(end.getTime())) {
@@ -264,16 +268,17 @@ export default function AdminCreateMission() {
 
           <View style={{ flexDirection: "row", gap: spacing.sm }}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Taux horaire (€) *</Text>
+              <Text style={styles.label}>Taux horaire brut (€) *</Text>
               <TextInput
                 testID="amc-rate"
                 value={hourlyRate}
                 onChangeText={setHourlyRate}
                 keyboardType="decimal-pad"
-                placeholder="14.5"
+                placeholder="20.0"
                 placeholderTextColor={colors.muted}
                 style={styles.input}
               />
+              <Text style={styles.hint}>Minimum 20 €/h brut</Text>
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.label}>Nb postes</Text>

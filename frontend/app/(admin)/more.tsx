@@ -33,10 +33,12 @@ type Log = {
 const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 export default function AdminMore() {
-  const { signOut } = useAuth();
+  const { signOut, commission, refreshCommission } = useAuth();
   const [sectors, setSectors] = useState<Sector[]>([]);
   const [newSector, setNewSector] = useState("");
   const [logs, setLogs] = useState<Log[]>([]);
+  const [coefInput, setCoefInput] = useState<string>("");
+  const [savingCoef, setSavingCoef] = useState(false);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -143,6 +145,60 @@ export default function AdminMore() {
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <Text style={styles.title}>Outils admin</Text>
+
+        {/* Commission coefficient */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Coefficient de commission</Text>
+          <Text style={styles.sectionSub}>
+            Applique aux taux horaires entreprise pour calculer le net candidat.
+            Net candidat ≈ (Tarif entreprise ÷ coefficient) × 0,78.
+          </Text>
+          <Text style={styles.label}>Coefficient (1.0 – 5.0)</Text>
+          <View style={styles.coefRow}>
+            <TextInput
+              testID="coef-input"
+              value={coefInput || commission.toFixed(2)}
+              onChangeText={setCoefInput}
+              keyboardType="decimal-pad"
+              placeholder="1.70"
+              placeholderTextColor={colors.muted}
+              style={[styles.sectorInput, { flex: 1 }]}
+            />
+            <Pressable
+              testID="save-coef-btn"
+              onPress={async () => {
+                const v = parseFloat((coefInput || "").replace(",", "."));
+                if (!isFinite(v) || v < 1 || v > 5) {
+                  showToast("Valeur invalide (1.0 – 5.0)");
+                  return;
+                }
+                setSavingCoef(true);
+                try {
+                  await api("/admin/settings", { method: "PATCH", body: { commission_coefficient: v } });
+                  await refreshCommission();
+                  setCoefInput("");
+                  showToast(`Coefficient mis à jour : ${v.toFixed(2)}`);
+                } catch (e: any) {
+                  showToast(e.message || "Erreur");
+                } finally {
+                  setSavingCoef(false);
+                }
+              }}
+              style={[styles.addBtn, savingCoef && { opacity: 0.6 }]}
+              disabled={savingCoef}
+            >
+              {savingCoef ? (
+                <ActivityIndicator color={colors.onBrandPrimary} />
+              ) : (
+                <Ionicons name="checkmark" size={20} color={colors.onBrandPrimary} />
+              )}
+            </Pressable>
+          </View>
+          <Text style={styles.hint}>
+            Actuel : <Text style={{ fontWeight: "700", color: colors.onSurface }}>{commission.toFixed(2)}</Text>
+            {" · "}Ex : tarif entreprise 20 €/h → candidat brut ≈ {(20 / commission).toFixed(2)} €/h, net ≈ {((20 / commission) * 0.78).toFixed(2)} €/h
+          </Text>
+        </View>
 
         {/* Exports */}
         <View style={styles.section}>
@@ -362,4 +418,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   toastTxt: { color: colors.onSurfaceInverse, fontWeight: "600" },
+});
+efRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xs },
 });

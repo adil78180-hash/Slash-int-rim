@@ -16,11 +16,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { api, Application, Mission } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, radius, spacing } from "@/src/theme";
-import { formatDateRange } from "@/src/utils/format";
+import { formatDateRange, formatRate, netHourlyRate } from "@/src/utils/format";
 
 export default function MissionDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, commission } = useAuth();
   const isCompany = user?.role === "company";
   const [mission, setMission] = useState<Mission | null>(null);
   const [applications, setApplications] = useState<Application[]>([]);
@@ -129,8 +129,15 @@ export default function MissionDetail() {
             <Text style={styles.companyTxt}>{mission.company_name}</Text>
           ) : null}
           <View style={styles.rateBlock}>
-            <Text style={styles.rateValue}>{mission.hourly_rate.toFixed(2)} €</Text>
-            <Text style={styles.rateUnit}>/ heure</Text>
+            <Text style={styles.rateValue}>
+              {isCompany
+                ? mission.hourly_rate.toFixed(2)
+                : netHourlyRate(mission.hourly_rate, commission).toFixed(2)}{" "}
+              €
+            </Text>
+            <Text style={styles.rateUnit}>
+              / heure{isCompany ? " (votre tarif)" : " net estimé"}
+            </Text>
           </View>
         </View>
 

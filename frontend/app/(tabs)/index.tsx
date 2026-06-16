@@ -14,10 +14,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/src/context/AuthContext";
 import { api, Booking, Mission } from "@/src/api/client";
 import { colors, radius, spacing } from "@/src/theme";
-import { formatDate, formatDateRange } from "@/src/utils/format";
+import { formatDate, formatDateRange, formatRate } from "@/src/utils/format";
 
 export default function Home() {
-  const { user } = useAuth();
+  const { user, commission } = useAuth();
   const [missions, setMissions] = useState<Mission[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
@@ -176,7 +176,7 @@ export default function Home() {
               <View style={styles.sectorChip}>
                 <Text style={styles.sectorChipTxt}>{m.sector}</Text>
               </View>
-              <Text style={styles.rate}>{m.hourly_rate.toFixed(2)} €/h</Text>
+              <Text style={styles.rate}>{formatRate(m.hourly_rate, !isCompany, commission)}</Text>
             </View>
             <Text style={styles.missionTitle} numberOfLines={2}>
               {m.title}

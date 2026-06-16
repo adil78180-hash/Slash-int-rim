@@ -45,6 +45,10 @@ export default function CreateMission() {
       setError("Veuillez remplir tous les champs requis.");
       return;
     }
+    if (rate < 20) {
+      setError("Le taux horaire brut doit être d'au moins 20 €/h.");
+      return;
+    }
     const start = new Date(startDate);
     const end = new Date(endDate);
     if (isNaN(start.getTime()) || isNaN(end.getTime())) {

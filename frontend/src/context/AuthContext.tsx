@@ -4,6 +4,7 @@ import { api, clearToken, loadToken, saveToken, User } from "@/src/api/client";
 type AuthCtx = {
   user: User | null;
   loading: boolean;
+  commission: number;
   signIn: (email: string, password: string) => Promise<User>;
   signUp: (payload: {
     email: string;
@@ -16,6 +17,7 @@ type AuthCtx = {
   }) => Promise<User>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
+  refreshCommission: () => Promise<void>;
   setUserLocal: (u: User) => void;
 };
 
@@ -24,9 +26,18 @@ const Ctx = createContext<AuthCtx | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [commission, setCommission] = useState<number>(1.7);
+
+  const refreshCommission = useCallback(async () => {
+    try {
+      const s = await api<{ commission_coefficient: number }>("/settings", { auth: false });
+      if (typeof s.commission_coefficient === "number") setCommission(s.commission_coefficient);
+    } catch {}
+  }, []);
 
   const bootstrap = useCallback(async () => {
     try {
+      refreshCommission();
       const t = await loadToken();
       if (!t) {
         setUser(null);
@@ -40,7 +51,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshCommission]);
 
   useEffect(() => {
     bootstrap();
@@ -81,7 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <Ctx.Provider value={{ user, loading, signIn, signUp, signOut, refresh, setUserLocal: setUser }}>
+    <Ctx.Provider value={{ user, loading, commission, signIn, signUp, signOut, refresh, refreshCommission, setUserLocal: setUser }}>
       {children}
     </Ctx.Provider>
   );
