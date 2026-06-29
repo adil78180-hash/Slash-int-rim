@@ -428,8 +428,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   toastTxt: { color: colors.onSurfaceInverse, fontWeight: "600" },
-});
-ce, fontWeight: "700", fontSize: 13 },
+  appName: { color: colors.onSurface, fontWeight: "700", fontSize: 13 },
   appMeta: { color: colors.muted, fontSize: 11, marginTop: 2 },
   statusMini: {
     color: colors.onSurfaceTertiary,
