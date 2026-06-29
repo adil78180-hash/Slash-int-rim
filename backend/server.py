@@ -121,6 +121,7 @@ class MissionIn(BaseModel):
                                 description="Taux horaire brut, minimum 20 €/h")
     required_count: int = 1
     requirements: List[str] = []
+    reference_contact: Optional[str] = None
 
 
 class MissionOut(BaseModel):
@@ -136,6 +137,7 @@ class MissionOut(BaseModel):
     hourly_rate: float
     required_count: int
     requirements: List[str] = []
+    reference_contact: Optional[str] = None
     status: str
     created_at: datetime
 
@@ -322,6 +324,7 @@ async def _enrich_mission(doc: dict, company_map: Optional[dict] = None) -> Miss
         hourly_rate=doc["hourly_rate"],
         required_count=doc.get("required_count", 1),
         requirements=doc.get("requirements", []) or [],
+        reference_contact=doc.get("reference_contact"),
         status=doc.get("status", "open"),
         created_at=doc["created_at"],
     )
@@ -380,6 +383,7 @@ async def create_mission(payload: MissionIn, user=Depends(get_current_user)):
         "hourly_rate": payload.hourly_rate,
         "required_count": payload.required_count,
         "requirements": payload.requirements,
+        "reference_contact": payload.reference_contact,
         "status": "open",
         "created_at": now,
     }
@@ -1071,6 +1075,7 @@ async def admin_create_mission(payload: AdminMissionIn, admin=Depends(require_ad
         "hourly_rate": payload.hourly_rate,
         "required_count": payload.required_count,
         "requirements": payload.requirements,
+        "reference_contact": payload.reference_contact,
         "status": "open",
         "created_at": now,
     }

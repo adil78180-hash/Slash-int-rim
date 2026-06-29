@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
+import { Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { api, Application, Mission } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
@@ -157,6 +158,50 @@ export default function MissionDetail() {
 
         <Text style={styles.sectionTitle}>Description</Text>
         <Text style={styles.descTxt}>{mission.description}</Text>
+
+        <Pressable
+          testID="open-maps-btn"
+          onPress={() => {
+            const q = encodeURIComponent(mission.location);
+            Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${q}`);
+          }}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            backgroundColor: colors.surfaceSecondary,
+            borderRadius: 12,
+            padding: 14,
+            borderWidth: 1,
+            borderColor: colors.border,
+            marginTop: 8,
+          }}
+        >
+          <Ionicons name="map-outline" size={20} color={colors.brandPrimary} />
+          <Text style={{ flex: 1, color: colors.onSurface, fontWeight: "700", fontSize: 14 }}>
+            Ouvrir dans Maps
+          </Text>
+          <Ionicons name="open-outline" size={16} color={colors.muted} />
+        </Pressable>
+
+        {(mission as any).reference_contact ? (
+          <View style={{
+            backgroundColor: colors.brandSecondary,
+            borderRadius: 12,
+            padding: 14,
+            borderLeftWidth: 3,
+            borderLeftColor: colors.brandPrimary,
+            marginTop: 8,
+            gap: 4,
+          }} testID="reference-contact">
+            <Text style={{ color: colors.onBrandSecondary, fontWeight: "700", fontSize: 12, textTransform: "uppercase", letterSpacing: 0.5 }}>
+              En arrivant
+            </Text>
+            <Text style={{ color: colors.onSurface, fontSize: 14, fontWeight: "600" }}>
+              {(mission as any).reference_contact}
+            </Text>
+          </View>
+        ) : null}
 
         {mission.requirements && mission.requirements.length > 0 && (
           <>
