@@ -70,6 +70,7 @@ export default function Login() {
               style={styles.logoImg}
               resizeMode="contain"
             />
+            <Text style={styles.brandName}>Slash Intérim</Text>
             <Text style={styles.tagline}>Votre agence d'intérim, dans la poche.</Text>
           </View>
 
@@ -166,8 +167,9 @@ export default function Login() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.surface },
   scroll: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.xl },
-  brandBlock: { alignItems: "center", marginTop: spacing.xl, gap: spacing.sm },
-  logoImg: { width: 220, height: 110 },
+  brandBlock: { alignItems: "center", marginTop: spacing.xl, gap: spacing.xs },
+  logoImg: { width: 140, height: 140 },
+  brandName: { fontSize: 28, fontWeight: "800", color: colors.onSurface, letterSpacing: 0.3 },
   tagline: { fontSize: 14, color: colors.muted },
   card: {
     backgroundColor: colors.surfaceSecondary,
