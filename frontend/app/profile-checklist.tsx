@@ -55,7 +55,7 @@ export default function ProfileChecklist() {
             </View>
             <Pressable
               testID={`fill-${i.key}`}
-              onPress={() => router.push("/(tabs)/profile")}
+              onPress={() => router.push("/(tabs)/profile?edit=1")}
               style={styles.fillBtn}
             >
               <Text style={styles.fillTxt}>Compléter</Text>

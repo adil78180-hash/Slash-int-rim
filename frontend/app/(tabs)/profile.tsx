@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { api } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
@@ -20,6 +20,7 @@ import { colors, radius, spacing } from "@/src/theme";
 export default function ProfileTab() {
   const { user, signOut, refresh } = useAuth();
   const isCompany = user?.role === "company";
+  const params = useLocalSearchParams<{ edit?: string }>();
 
   const [editing, setEditing] = useState(false);
   const [fullName, setFullName] = useState(user?.full_name || "");
@@ -29,6 +30,10 @@ export default function ProfileTab() {
   const [bio, setBio] = useState(user?.bio || "");
   const [skillsInput, setSkillsInput] = useState((user?.skills || []).join(", "));
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (params?.edit === "1") setEditing(true);
+  }, [params?.edit]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -98,6 +103,8 @@ export default function ProfileTab() {
               </Text>
             </View>
           </View>
+
+          {!isCompany && !editing && <ChecklistBanner user={user} />}
 
           {editing ? (
             <View style={styles.form}>
@@ -245,6 +252,58 @@ function InfoRow({
   );
 }
 
+function ChecklistBanner({ user }: { user: any }) {
+  const items = [
+    !!user?.full_name,
+    !!user?.phone,
+    !!user?.city,
+    !!user?.bio,
+    (user?.skills?.length || 0) > 0,
+  ];
+  const done = items.filter(Boolean).length;
+  const total = items.length;
+  const pct = Math.round((done / total) * 100);
+  const complete = done === total;
+
+  return (
+    <Pressable
+      testID="checklist-banner"
+      onPress={() => router.push("/profile-checklist")}
+      style={styles.checklistBanner}
+    >
+      <View style={styles.checklistHeader}>
+        <View style={styles.checklistIconCircle}>
+          <Ionicons
+            name={complete ? "checkmark-circle" : "rocket-outline"}
+            size={22}
+            color={colors.onBrandPrimary}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.checklistTitle}>
+            {complete ? "Profil complet" : "Complète ton profil"}
+          </Text>
+          <Text style={styles.checklistMeta}>
+            {complete
+              ? "Tu maximises tes chances d'être recruté"
+              : `${done} / ${total} étapes — booste ta visibilité`}
+          </Text>
+        </View>
+        <Text style={styles.checklistPct}>{pct}%</Text>
+      </View>
+      <View style={styles.checklistBar}>
+        <View style={[styles.checklistBarFill, { width: `${pct}%` }]} />
+      </View>
+      <View style={styles.checklistCta}>
+        <Text style={styles.checklistCtaTxt}>
+          {complete ? "Voir le détail" : "Continuer"}
+        </Text>
+        <Ionicons name="chevron-forward" size={16} color={colors.onBrandPrimary} />
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.surface },
   scroll: { padding: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.lg },
@@ -328,4 +387,36 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   logoutTxt: { color: colors.error, fontWeight: "700", fontSize: 14 },
+  checklistBanner: {
+    backgroundColor: colors.brandPrimary,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  checklistHeader: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  checklistIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(0,0,0,0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checklistTitle: { color: colors.onBrandPrimary, fontWeight: "800", fontSize: 16 },
+  checklistMeta: { color: colors.onBrandPrimary, opacity: 0.85, fontSize: 12, marginTop: 2 },
+  checklistPct: { color: colors.onBrandPrimary, fontWeight: "800", fontSize: 20 },
+  checklistBar: {
+    height: 6,
+    backgroundColor: "rgba(0,0,0,0.15)",
+    borderRadius: 3,
+    overflow: "hidden",
+  },
+  checklistBarFill: { height: "100%", backgroundColor: colors.onBrandPrimary, borderRadius: 3 },
+  checklistCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 2,
+  },
+  checklistCtaTxt: { color: colors.onBrandPrimary, fontWeight: "700", fontSize: 13 },
 });
