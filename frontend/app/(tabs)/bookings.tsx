@@ -20,6 +20,7 @@ export default function BookingsTab() {
   const isCompany = user?.role === "company";
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
+  const [earnings, setEarnings] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -30,6 +31,10 @@ export default function BookingsTab() {
       if (!isCompany) {
         const a = await api<Application[]>("/applications/me");
         setApplications(a);
+        try {
+          const e = await api<any>("/candidate/earnings");
+          setEarnings(e);
+        } catch {}
       }
     } catch (e) {
       // ignore
@@ -85,6 +90,58 @@ export default function BookingsTab() {
           }
           ListHeaderComponent={
             <>
+              {!isCompany && earnings && (
+                <View style={styles.earningsCard} testID="earnings-card">
+                  <Text style={styles.earningsLabel}>Solde disponible</Text>
+                  <Text style={styles.earningsValue} testID="earnings-balance">
+                    {(earnings.available_balance ?? 0).toLocaleString("fr-FR", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })} €
+                  </Text>
+                  <Text style={styles.earningsHint}>
+                    Net estimé du mois en cours (≈78 % du brut, hors IFM/CP).
+                  </Text>
+                  <View style={styles.earningsRow}>
+                    <View style={styles.earningsCol}>
+                      <Text style={styles.earningsSmallLabel}>Brut estimé du mois</Text>
+                      <Text style={styles.earningsSmallValue} testID="earnings-month-brut">
+                        {(earnings.current_month?.brut ?? 0).toLocaleString("fr-FR", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })} €
+                      </Text>
+                    </View>
+                    <View style={styles.earningsCol}>
+                      <Text style={styles.earningsSmallLabel}>Cumul total brut</Text>
+                      <Text style={styles.earningsSmallValue} testID="earnings-all-brut">
+                        {(earnings.all_time?.brut ?? 0).toLocaleString("fr-FR", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })} €
+                      </Text>
+                    </View>
+                  </View>
+                  {earnings.current_month?.by_company?.length > 0 && (
+                    <View style={styles.earningsBreakdown}>
+                      <Text style={styles.earningsBreakdownTitle}>Par entreprise (ce mois)</Text>
+                      {earnings.current_month.by_company.map((c: any, i: number) => (
+                        <View key={i} style={styles.earningsBreakdownRow} testID={`earn-co-${i}`}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.earningsCompany}>{c.company}</Text>
+                            <Text style={styles.earningsCompanyMeta}>
+                              {c.count} mission{c.count > 1 ? "s" : ""} · {c.hours.toFixed(1)}h
+                            </Text>
+                          </View>
+                          <Text style={styles.earningsCompanyAmount}>
+                            {c.brut.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )}
               {!isCompany && applications.length > 0 && (
                 <View style={{ marginBottom: spacing.lg }}>
                   <Text style={styles.subTitle}>Mes candidatures ({applications.length})</Text>
@@ -226,4 +283,41 @@ const styles = StyleSheet.create({
   empty: { alignItems: "center", padding: spacing.xxl, gap: spacing.sm },
   emptyTitle: { color: colors.onSurface, fontWeight: "700", fontSize: 16 },
   emptyTxt: { color: colors.muted, textAlign: "center", fontSize: 13 },
+  earningsCard: {
+    backgroundColor: colors.brandPrimary,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    marginBottom: spacing.lg,
+    gap: 4,
+  },
+  earningsLabel: { color: colors.onBrandPrimary, fontSize: 13, fontWeight: "700", opacity: 0.8 },
+  earningsValue: { color: colors.onBrandPrimary, fontSize: 32, fontWeight: "800", marginTop: 2 },
+  earningsHint: { color: colors.onBrandPrimary, fontSize: 11, opacity: 0.75, marginTop: 4 },
+  earningsRow: { flexDirection: "row", gap: spacing.md, marginTop: spacing.md },
+  earningsCol: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.08)",
+    borderRadius: radius.md,
+    padding: spacing.sm,
+  },
+  earningsSmallLabel: { color: colors.onBrandPrimary, fontSize: 10, fontWeight: "600", opacity: 0.8 },
+  earningsSmallValue: { color: colors.onBrandPrimary, fontSize: 15, fontWeight: "800", marginTop: 2 },
+  earningsBreakdown: {
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginTop: spacing.md,
+    gap: spacing.xs,
+  },
+  earningsBreakdownTitle: { color: colors.onSurface, fontWeight: "700", fontSize: 12, marginBottom: 4 },
+  earningsBreakdownRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
+  },
+  earningsCompany: { color: colors.onSurface, fontWeight: "700", fontSize: 13 },
+  earningsCompanyMeta: { color: colors.muted, fontSize: 11, marginTop: 2 },
+  earningsCompanyAmount: { color: colors.brandPrimary, fontWeight: "800", fontSize: 14 },
 });

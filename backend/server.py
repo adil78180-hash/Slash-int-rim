@@ -561,6 +561,54 @@ async def get_sectors():
     return {"sectors": ["Hôtellerie", "Restauration", "Logistique", "BTP", "Industrie", "Vente", "Bureau", "Santé"]}
 
 
+@api_router.get("/candidate/earnings")
+async def candidate_earnings(user=Depends(get_current_user)):
+    if user["role"] != "candidate":
+        raise HTTPException(status_code=403, detail="Réservé aux candidats")
+    coef = await get_commission()
+    now = datetime.now(timezone.utc)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    bookings = await db.bookings.find({"candidate_id": user["id"]}, {"_id": 0}).to_list(500)
+    by_company: dict = {}
+    total_brut_month = 0.0
+    total_brut_all = 0.0
+    for b in bookings:
+        start = b["start_date"]
+        end = b["end_date"]
+        if isinstance(start, str):
+            start = datetime.fromisoformat(start.replace("Z", "+00:00"))
+        if isinstance(end, str):
+            end = datetime.fromisoformat(end.replace("Z", "+00:00"))
+        hours = max(0.0, (end - start).total_seconds() / 3600.0)
+        brut_per_hour = float(b["hourly_rate"]) / max(1.0, coef)
+        brut = round(hours * brut_per_hour, 2)
+        total_brut_all += brut
+        if start >= month_start:
+            total_brut_month += brut
+            cname = b.get("company_name") or "—"
+            agg = by_company.setdefault(cname, {"company": cname, "hours": 0.0, "brut": 0.0, "count": 0})
+            agg["hours"] += hours
+            agg["brut"] += brut
+            agg["count"] += 1
+    items = [{"company": v["company"], "hours": round(v["hours"], 2),
+              "brut": round(v["brut"], 2), "count": v["count"]} for v in by_company.values()]
+    items.sort(key=lambda x: x["brut"], reverse=True)
+    return {
+        "commission_coefficient": coef,
+        "current_month": {
+            "brut": round(total_brut_month, 2),
+            "net": round(total_brut_month * 0.78, 2),
+            "by_company": items,
+        },
+        "all_time": {
+            "brut": round(total_brut_all, 2),
+            "net": round(total_brut_all * 0.78, 2),
+        },
+        "available_balance": round(total_brut_month * 0.78, 2),
+        "acomptes": 0,
+    }
+
+
 @api_router.get("/settings")
 async def public_settings():
     """Public read of the global commission coefficient so the frontend can
