@@ -72,6 +72,7 @@ export default function CreateMission() {
             .split("\n")
             .map((r) => r.trim())
             .filter(Boolean),
+          reference_contact: referenceContact.trim() || undefined,
         },
       });
       router.back();
@@ -206,6 +207,17 @@ export default function CreateMission() {
             placeholderTextColor={colors.muted}
             style={[styles.input, { minHeight: 80 }]}
           />
+
+          <Text style={styles.label}>Contact référent à l'arrivée</Text>
+          <TextInput
+            testID="cm-reference"
+            value={referenceContact}
+            onChangeText={setReferenceContact}
+            placeholder="Ex : Demander Sylvie à l'accueil"
+            placeholderTextColor={colors.muted}
+            style={styles.input}
+          />
+          <Text style={styles.hint}>Affiché à l'intérimaire dans le détail de la mission.</Text>
 
           {error ? (
             <Text style={styles.errorTxt} testID="cm-error">
