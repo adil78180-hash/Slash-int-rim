@@ -3,9 +3,10 @@
     "name": "Slash Intérim",
     "slug": "slash-interim",
     "version": "1.0.0",
+    "description": "Plateforme d'intérim : trouvez ou proposez des missions près de chez vous.",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "frontend",
+    "scheme": "slashinterim",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
