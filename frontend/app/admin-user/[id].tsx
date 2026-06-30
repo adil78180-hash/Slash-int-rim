@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Image,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -313,6 +314,22 @@ function AdminDocumentsSection({
   const openFile = async (key: string) => {
     try {
       const f = await api<any>(`/admin/users/${userId}/documents/${key}/file`);
+      const mime = (f.mime_type || "").toLowerCase();
+      // For PDFs on web: open in new tab
+      if (Platform.OS === "web" && mime === "application/pdf") {
+        try {
+          const byteChars = atob(f.data);
+          const bytes = new Uint8Array(byteChars.length);
+          for (let i = 0; i < byteChars.length; i += 1) bytes[i] = byteChars.charCodeAt(i);
+          const blob = new Blob([bytes], { type: "application/pdf" });
+          const url = URL.createObjectURL(blob);
+          window.open(url, "_blank");
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+          return;
+        } catch {
+          // fallback
+        }
+      }
       setViewer(f);
     } catch (e: any) {
       showToast(e.message || "Erreur");

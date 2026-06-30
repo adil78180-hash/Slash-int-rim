@@ -265,7 +265,23 @@ export default function DocumentsScreen() {
       const f = await api<{ data: string; mime_type: string }>(
         `/profile/documents/${type}/file`
       );
-      setPreview({ type, label, mime: f.mime_type || "image/jpeg", data: f.data });
+      const mime = f.mime_type || "image/jpeg";
+      // For PDFs on web, open in a new tab via blob URL (better viewer).
+      if (Platform.OS === "web" && mime === "application/pdf") {
+        try {
+          const byteChars = atob(f.data);
+          const bytes = new Uint8Array(byteChars.length);
+          for (let i = 0; i < byteChars.length; i += 1) bytes[i] = byteChars.charCodeAt(i);
+          const blob = new Blob([bytes], { type: "application/pdf" });
+          const url = URL.createObjectURL(blob);
+          window.open(url, "_blank");
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+          return;
+        } catch {
+          // fallback to modal below
+        }
+      }
+      setPreview({ type, label, mime, data: f.data });
     } catch (e: any) {
       Alert.alert("Erreur", e.message || "Lecture impossible");
     }
