@@ -637,6 +637,11 @@ class RateUpdate(BaseModel):
                                 description="Taux horaire entreprise, minimum 20 €/h")
 
 
+class DatesUpdate(BaseModel):
+    start_date: datetime
+    end_date: datetime
+
+
 class ActiveUpdate(BaseModel):
     active: bool
 
@@ -1129,6 +1134,40 @@ async def admin_set_mission_rate(mission_id: str, payload: RateUpdate,
                        target_type="mission", target_id=mission_id,
                        meta={"hourly_rate": payload.hourly_rate})
     return {"ok": True, "hourly_rate": payload.hourly_rate}
+
+
+@admin_router.patch("/missions/{mission_id}/dates")
+async def admin_set_mission_dates(mission_id: str, payload: DatesUpdate,
+                                   admin=Depends(require_admin)):
+    if payload.end_date < payload.start_date:
+        raise HTTPException(
+            status_code=400,
+            detail="La date de fin doit être postérieure ou égale à la date de début.",
+        )
+    res = await db.missions.update_one(
+        {"id": mission_id},
+        {"$set": {
+            "start_date": payload.start_date,
+            "end_date": payload.end_date,
+        }},
+    )
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Mission introuvable")
+    await log_activity(
+        "admin.mission.dates",
+        actor_id=admin["id"],
+        target_type="mission",
+        target_id=mission_id,
+        meta={
+            "start_date": payload.start_date.isoformat(),
+            "end_date": payload.end_date.isoformat(),
+        },
+    )
+    return {
+        "ok": True,
+        "start_date": payload.start_date.isoformat(),
+        "end_date": payload.end_date.isoformat(),
+    }
 
 
 # ---- Bookings ----

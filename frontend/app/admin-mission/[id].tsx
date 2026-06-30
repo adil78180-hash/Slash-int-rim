@@ -26,6 +26,20 @@ const STATUSES = [
   { value: "closed", label: "Clôturer", icon: "close-circle" as const, color: colors.muted },
 ];
 
+function durationLabel(start: string | Date, end: string | Date): string {
+  const da = new Date(start);
+  const db = new Date(end);
+  const days = Math.max(0, Math.round((db.getTime() - da.getTime()) / 86400000)) + 1;
+  if (days <= 1) return "1 jour";
+  if (days < 7) return `${days} jours`;
+  const weeks = Math.round(days / 7);
+  if (weeks === 1) return "1 semaine";
+  if (weeks < 4) return `${weeks} semaines`;
+  const months = Math.round(days / 30);
+  if (months === 1) return "1 mois";
+  return `${months} mois`;
+}
+
 export default function AdminMissionDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [mission, setMission] = useState<Full | null>(null);
@@ -34,6 +48,11 @@ export default function AdminMissionDetail() {
   const [editingRate, setEditingRate] = useState(false);
   const [rateInput, setRateInput] = useState("");
   const [savingRate, setSavingRate] = useState(false);
+
+  const [editingDates, setEditingDates] = useState(false);
+  const [startInput, setStartInput] = useState("");
+  const [endInput, setEndInput] = useState("");
+  const [savingDates, setSavingDates] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -89,6 +108,53 @@ export default function AdminMissionDetail() {
       showToast(e.message || "Erreur");
     } finally {
       setSavingRate(false);
+    }
+  };
+
+  const parseISODate = (input: string): Date | null => {
+    // Accepts YYYY-MM-DD or DD/MM/YYYY
+    const t = input.trim();
+    if (!t) return null;
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+    if (iso) {
+      const d = new Date(`${iso[1]}-${iso[2]}-${iso[3]}T00:00:00.000Z`);
+      return isNaN(d.getTime()) ? null : d;
+    }
+    const fr = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t);
+    if (fr) {
+      const d = new Date(`${fr[3]}-${fr[2]}-${fr[1]}T00:00:00.000Z`);
+      return isNaN(d.getTime()) ? null : d;
+    }
+    return null;
+  };
+
+  const handleSaveDates = async () => {
+    if (!mission) return;
+    const s = parseISODate(startInput);
+    const e = parseISODate(endInput);
+    if (!s || !e) {
+      showToast("Format de date invalide (AAAA-MM-JJ)");
+      return;
+    }
+    if (e < s) {
+      showToast("La fin doit être après le début");
+      return;
+    }
+    setSavingDates(true);
+    try {
+      await api(`/admin/missions/${mission.id}/dates`, {
+        method: "PATCH",
+        body: { start_date: s.toISOString(), end_date: e.toISOString() },
+      });
+      showToast("Dates mises à jour");
+      setEditingDates(false);
+      setStartInput("");
+      setEndInput("");
+      await load();
+    } catch (err: any) {
+      showToast(err.message || "Erreur");
+    } finally {
+      setSavingDates(false);
     }
   };
 
@@ -205,10 +271,96 @@ export default function AdminMissionDetail() {
           </View>
         )}
 
+        {/* Edit dates button — explicit & always visible */}
+        <Pressable
+          testID="open-edit-dates-btn"
+          onPress={() => {
+            const s = new Date(mission.start_date).toISOString().slice(0, 10);
+            const e = new Date(mission.end_date).toISOString().slice(0, 10);
+            setStartInput(s);
+            setEndInput(e);
+            setEditingDates(true);
+          }}
+          style={styles.editRateRow}
+        >
+          <Ionicons name="calendar-outline" size={20} color={colors.brandPrimary} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.editRateLabel}>Modifier les dates / durée</Text>
+            <Text style={styles.editRateValue}>
+              {formatDateRange(mission.start_date, mission.end_date)}
+            </Text>
+          </View>
+          <Ionicons name="create-outline" size={20} color={colors.brandPrimary} />
+        </Pressable>
+
+        {editingDates && (
+          <View style={styles.editRateForm} testID="dates-edit-form">
+            <Text style={styles.editRateFormLabel}>
+              Nouvelles dates (AAAA-MM-JJ)
+            </Text>
+            <View style={styles.dateInputCol}>
+              <View style={styles.dateInputRow}>
+                <Text style={styles.dateLabel}>Début</Text>
+                <TextInput
+                  testID="start-date-input"
+                  value={startInput}
+                  onChangeText={setStartInput}
+                  placeholder="2026-07-01"
+                  placeholderTextColor={colors.muted}
+                  style={styles.editRateInput}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </View>
+              <View style={styles.dateInputRow}>
+                <Text style={styles.dateLabel}>Fin</Text>
+                <TextInput
+                  testID="end-date-input"
+                  value={endInput}
+                  onChangeText={setEndInput}
+                  placeholder="2026-07-31"
+                  placeholderTextColor={colors.muted}
+                  style={styles.editRateInput}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </View>
+              <View style={styles.editRateFormRow}>
+                <Pressable
+                  testID="save-dates-btn"
+                  onPress={handleSaveDates}
+                  disabled={savingDates}
+                  style={[styles.editRateSave, savingDates && { opacity: 0.6 }, { flex: 1 }]}
+                >
+                  <Text style={styles.editRateSaveTxt}>
+                    {savingDates ? "..." : "Enregistrer les dates"}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  testID="cancel-dates-btn"
+                  onPress={() => { setEditingDates(false); setStartInput(""); setEndInput(""); }}
+                  style={styles.editRateCancel}
+                >
+                  <Ionicons name="close" size={18} color={colors.onSurface} />
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        )}
+
         {/* Info */}
         <View style={styles.infoGrid}>
           <InfoTile icon="location-outline" label="Lieu" value={mission.location} />
-          <InfoTile icon="calendar-outline" label="Dates" value={formatDateRange(mission.start_date, mission.end_date)} />
+          <InfoTile
+            icon="calendar-outline"
+            label="Dates"
+            value={formatDateRange(mission.start_date, mission.end_date)}
+          />
+          <InfoTile
+            icon="time-outline"
+            label="Durée"
+            value={durationLabel(mission.start_date, mission.end_date)}
+          />
           <InfoTile icon="people-outline" label="Postes" value={String(mission.required_count)} />
         </View>
 
@@ -367,6 +519,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceTertiary,
     alignItems: "center", justifyContent: "center",
   },
+  dateInputCol: { gap: spacing.sm, marginTop: spacing.sm },
+  dateInputRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  dateLabel: { color: colors.onSurfaceTertiary, fontWeight: "700", fontSize: 12, width: 50 },
+  infoGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.sm },
   actionsRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm },
   statusBtn: {
     flex: 1,
@@ -380,9 +536,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceSecondary,
   },
   statusBtnTxt: { fontWeight: "700", fontSize: 12 },
-  infoGrid: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm },
   infoTile: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: "47%",
+    minWidth: 130,
     backgroundColor: colors.surfaceSecondary,
     borderRadius: radius.md,
     padding: spacing.md,
