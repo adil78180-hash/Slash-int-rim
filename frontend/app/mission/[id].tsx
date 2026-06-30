@@ -17,7 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { api, Application, Mission } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, radius, spacing } from "@/src/theme";
-import { formatDateRange, formatRate, netHourlyRate } from "@/src/utils/format";
+import { formatDateRange, formatRate, netHourlyRate, estimateMissionSalary, formatEuros } from "@/src/utils/format";
 
 export default function MissionDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -140,6 +140,31 @@ export default function MissionDetail() {
               / heure{isCompany ? " (votre tarif)" : " net estimé"}
             </Text>
           </View>
+          {(() => {
+            const est = estimateMissionSalary(
+              mission.start_date,
+              mission.end_date,
+              mission.hourly_rate,
+              commission,
+            );
+            if (est.hours <= 0) return null;
+            const total = isCompany ? est.totalGross : est.totalNet;
+            const label = isCompany ? "brut total" : "net total";
+            return (
+              <View style={styles.salaryCard} testID="mission-salary-card">
+                <View style={styles.salaryRow}>
+                  <Ionicons name="wallet-outline" size={18} color={colors.success} />
+                  <Text style={styles.salaryTotal}>
+                    ≈ {formatEuros(total)}
+                  </Text>
+                  <Text style={styles.salaryLabel}>{label}</Text>
+                </View>
+                <Text style={styles.salaryBreakdown}>
+                  Estimation sur {est.hours}h ({Math.round(est.hours / 7)} jours × 7h)
+                </Text>
+              </View>
+            );
+          })()}
         </View>
 
         <View style={styles.infoGrid}>
@@ -405,6 +430,18 @@ const styles = StyleSheet.create({
   rateBlock: { flexDirection: "row", alignItems: "baseline", gap: 4, marginTop: spacing.sm },
   rateValue: { color: colors.onBrandPrimary, fontSize: 28, fontWeight: "800" },
   rateUnit: { color: colors.brandTertiary, fontSize: 14 },
+  salaryCard: {
+    backgroundColor: "rgba(255,255,255,0.92)",
+    borderRadius: radius.md,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.sm,
+    gap: 2,
+  },
+  salaryRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  salaryTotal: { color: colors.success, fontSize: 18, fontWeight: "800" },
+  salaryLabel: { color: colors.onSurfaceTertiary, fontSize: 13, fontWeight: "600" },
+  salaryBreakdown: { color: colors.muted, fontSize: 11, marginLeft: 24 },
   infoGrid: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm },
   infoTile: {
     flex: 1,

@@ -16,7 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { api, Mission } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, radius, SECTORS, spacing } from "@/src/theme";
-import { formatDate, formatRate } from "@/src/utils/format";
+import { formatDate, formatRate, estimateMissionSalary, formatEuros } from "@/src/utils/format";
 import { distanceBetween, formatDistance } from "@/src/utils/geo";
 
 const SECTOR_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
@@ -290,13 +290,33 @@ export default function MissionsTab() {
                   </Text>
                 </View>
 
-                {/* Footer: rate + CTA */}
+                {/* Footer: rate + total + CTA */}
                 <View style={styles.cardFooter}>
-                  <View>
+                  <View style={{ flex: 1 }}>
                     <Text style={styles.rateBig}>
                       {formatRate(item.hourly_rate, !isCompany, commission)}
                     </Text>
-                    <Text style={styles.rateLabel}>par heure</Text>
+                    {(() => {
+                      const est = estimateMissionSalary(
+                        item.start_date,
+                        item.end_date,
+                        item.hourly_rate,
+                        commission,
+                      );
+                      if (est.hours <= 0) {
+                        return <Text style={styles.rateLabel}>par heure</Text>;
+                      }
+                      const total = isCompany ? est.totalGross : est.totalNet;
+                      const totalLabel = isCompany ? "brut total" : "net total";
+                      return (
+                        <View style={styles.totalEarn}>
+                          <Ionicons name="wallet-outline" size={12} color={colors.success} />
+                          <Text style={styles.totalEarnTxt}>
+                            ≈ {formatEuros(total)} {totalLabel}
+                          </Text>
+                        </View>
+                      );
+                    })()}
                   </View>
                   <View style={styles.ctaPill}>
                     <Text style={styles.ctaPillTxt}>Voir</Text>
@@ -458,6 +478,13 @@ const styles = StyleSheet.create({
   },
   rateBig: { color: colors.onSurface, fontWeight: "800", fontSize: 20 },
   rateLabel: { color: colors.muted, fontSize: 11, marginTop: -2 },
+  totalEarn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginTop: 2,
+  },
+  totalEarnTxt: { color: colors.success, fontSize: 12, fontWeight: "700" },
   ctaPill: {
     flexDirection: "row",
     alignItems: "center",
