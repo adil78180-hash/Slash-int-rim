@@ -15,7 +15,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { api, Mission } from "@/src/api/client";
+import { api, Mission, loadToken } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, radius, spacing } from "@/src/theme";
 import { formatEuros } from "@/src/utils/format";
@@ -75,10 +75,12 @@ function fmtWeekRange(weekStart: string): string {
 export default function TimesheetsScreen() {
   const { user, commission } = useAuth();
   const isCompany = user?.role === "company";
+  const isAdmin = user?.role === "admin";
   const [items, setItems] = useState<Timesheet[]>([]);
   const [loading, setLoading] = useState(true);
   const [missions, setMissions] = useState<Mission[]>([]);
   const [editor, setEditor] = useState<{ ts: Timesheet | null; missionId: string; weekStart: Date } | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -138,6 +140,62 @@ export default function TimesheetsScreen() {
     return { count: validated.length, hours: totalH, net: totalNet, gross: totalGross };
   }, [items]);
 
+  const exportCSV = async (month: string | null) => {
+    if (!isAdmin) return;
+    setExporting(true);
+    try {
+      const base = process.env.EXPO_PUBLIC_BACKEND_URL || "";
+      const qs = new URLSearchParams();
+      qs.set("status", "validated");
+      if (month) qs.set("month", month);
+      const url = `${base}/api/admin/export/timesheets?${qs.toString()}`;
+      const token = await loadToken();
+      const resp = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!resp.ok) throw new Error("Erreur d'export");
+      if (Platform.OS === "web") {
+        const blob = await resp.blob();
+        const dlUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = dlUrl;
+        a.download = `releves_${month || "tous"}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(dlUrl);
+      } else {
+        // Native: just alert URL for now (sharing requires extra deps)
+        Alert.alert("Export prêt", `Téléchargement disponible via le web admin.`);
+      }
+    } catch (e: any) {
+      Alert.alert("Erreur d'export", e.message || "");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const askExport = () => {
+    const now = new Date();
+    const cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const prevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const prev = `${prevMonth.getFullYear()}-${String(prevMonth.getMonth() + 1).padStart(2, "0")}`;
+    if (Platform.OS === "web") {
+      // Simple choice via confirm
+      const choice = typeof window !== "undefined"
+        // eslint-disable-next-line no-alert
+        ? window.prompt(`Mois à exporter (YYYY-MM, vide = tout)\nCourant: ${cur}\nPrécédent: ${prev}`, cur)
+        : null;
+      if (choice === null) return; // canceled
+      exportCSV(choice.trim() || null);
+      return;
+    }
+    Alert.alert("Exporter CSV", "Choisir la période", [
+      { text: "Mois courant", onPress: () => exportCSV(cur) },
+      { text: "Mois précédent", onPress: () => exportCSV(prev) },
+      { text: "Tous", onPress: () => exportCSV(null) },
+      { text: "Annuler", style: "cancel" },
+    ]);
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
       <Stack.Screen options={{ headerShown: true, title: "Relevés d'heures" }} />
@@ -147,6 +205,23 @@ export default function TimesheetsScreen() {
           <StatTile icon="wallet-outline" label={isCompany ? "Brut total" : "Net total"} value={formatEuros(isCompany ? stats.gross : stats.net)} />
           <StatTile icon="checkmark-done" label="Semaines" value={String(stats.count)} />
         </View>
+        {isAdmin && (
+          <Pressable
+            testID="export-csv-btn"
+            onPress={askExport}
+            disabled={exporting}
+            style={[styles.exportBtn, exporting && { opacity: 0.6 }]}
+          >
+            {exporting ? (
+              <ActivityIndicator color={colors.onBrandPrimary} />
+            ) : (
+              <>
+                <Ionicons name="download" size={16} color={colors.onBrandPrimary} />
+                <Text style={styles.exportTxt}>Exporter CSV (paie)</Text>
+              </>
+            )}
+          </Pressable>
+        )}
       </View>
 
       {loading ? (
@@ -431,6 +506,17 @@ const styles = StyleSheet.create({
   },
   statValue: { fontWeight: "800", fontSize: 15, color: colors.onSurface },
   statLabel: { color: colors.muted, fontSize: 10 },
+  exportBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: colors.brandPrimary,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    marginTop: spacing.sm,
+  },
+  exportTxt: { color: colors.onBrandPrimary, fontWeight: "800", fontSize: 13 },
 
   empty: { alignItems: "center", padding: spacing.xxl, gap: spacing.sm },
   emptyTxt: { color: colors.muted, textAlign: "center" },
