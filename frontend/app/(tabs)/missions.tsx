@@ -73,7 +73,7 @@ function isNewMission(created_at?: string): boolean {
 }
 
 export default function MissionsTab() {
-  const { user, commission } = useAuth();
+  const { user, commission, dailyHours } = useAuth();
   const isCompany = user?.role === "company";
   const [missions, setMissions] = useState<Mission[]>([]);
   const [sector, setSector] = useState<string>("Tous");
@@ -302,6 +302,7 @@ export default function MissionsTab() {
                         item.end_date,
                         item.hourly_rate,
                         commission,
+                        dailyHours,
                       );
                       if (est.hours <= 0) {
                         return <Text style={styles.rateLabel}>par heure</Text>;

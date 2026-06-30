@@ -33,12 +33,15 @@ type Log = {
 const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 export default function AdminMore() {
-  const { signOut, commission, refreshCommission } = useAuth();
+  const { signOut, commission, dailyHours, weeklyHours, refreshCommission } = useAuth();
   const [sectors, setSectors] = useState<Sector[]>([]);
   const [newSector, setNewSector] = useState("");
   const [logs, setLogs] = useState<Log[]>([]);
   const [coefInput, setCoefInput] = useState<string>("");
   const [savingCoef, setSavingCoef] = useState(false);
+  const [dailyInput, setDailyInput] = useState<string>("");
+  const [weeklyInput, setWeeklyInput] = useState<string>("");
+  const [savingHours, setSavingHours] = useState(false);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -197,6 +200,115 @@ export default function AdminMore() {
           <Text style={styles.hint}>
             Actuel : <Text style={{ fontWeight: "700", color: colors.onSurface }}>{commission.toFixed(2)}</Text>
             {" · "}Ex : tarif entreprise 20 €/h → candidat brut ≈ {(20 / commission).toFixed(2)} €/h, net ≈ {((20 / commission) * 0.78).toFixed(2)} €/h
+          </Text>
+        </View>
+
+        {/* Working hours config */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Heures de travail (estimations salaire)</Text>
+          <Text style={styles.sectionSub}>
+            Base utilisée pour estimer le salaire total d'une mission affiché aux candidats.
+            Recommandé : 7h/jour, 35h/semaine (intérim France standard).
+          </Text>
+
+          <View style={styles.hoursRow}>
+            <View style={styles.hoursCol}>
+              <Text style={styles.label}>Heures / jour (1–12)</Text>
+              <TextInput
+                testID="daily-hours-input"
+                value={dailyInput || dailyHours.toFixed(1)}
+                onChangeText={setDailyInput}
+                keyboardType="decimal-pad"
+                placeholder="7"
+                placeholderTextColor={colors.muted}
+                style={styles.sectorInput}
+              />
+            </View>
+            <View style={styles.hoursCol}>
+              <Text style={styles.label}>Heures / semaine (1–60)</Text>
+              <TextInput
+                testID="weekly-hours-input"
+                value={weeklyInput || weeklyHours.toFixed(1)}
+                onChangeText={setWeeklyInput}
+                keyboardType="decimal-pad"
+                placeholder="35"
+                placeholderTextColor={colors.muted}
+                style={styles.sectorInput}
+              />
+            </View>
+          </View>
+
+          <View style={styles.hoursPresets}>
+            <Text style={styles.hint}>Préréglages :</Text>
+            <Pressable
+              testID="preset-35h"
+              onPress={() => { setDailyInput("7"); setWeeklyInput("35"); }}
+              style={styles.presetChip}
+            >
+              <Text style={styles.presetTxt}>7h/j · 35h/sem</Text>
+            </Pressable>
+            <Pressable
+              testID="preset-39h"
+              onPress={() => { setDailyInput("8"); setWeeklyInput("39"); }}
+              style={styles.presetChip}
+            >
+              <Text style={styles.presetTxt}>8h/j · 39h/sem</Text>
+            </Pressable>
+            <Pressable
+              testID="preset-40h"
+              onPress={() => { setDailyInput("8"); setWeeklyInput("40"); }}
+              style={styles.presetChip}
+            >
+              <Text style={styles.presetTxt}>8h/j · 40h/sem</Text>
+            </Pressable>
+          </View>
+
+          <Pressable
+            testID="save-hours-btn"
+            onPress={async () => {
+              const dh = parseFloat((dailyInput || String(dailyHours)).replace(",", "."));
+              const wh = parseFloat((weeklyInput || String(weeklyHours)).replace(",", "."));
+              if (!isFinite(dh) || dh < 1 || dh > 12) {
+                showToast("Heures/jour invalides (1–12)");
+                return;
+              }
+              if (!isFinite(wh) || wh < 1 || wh > 60) {
+                showToast("Heures/semaine invalides (1–60)");
+                return;
+              }
+              setSavingHours(true);
+              try {
+                await api("/admin/settings", {
+                  method: "PATCH",
+                  body: { daily_hours: dh, weekly_hours: wh },
+                });
+                await refreshCommission();
+                setDailyInput("");
+                setWeeklyInput("");
+                showToast(`Mis à jour : ${dh}h/j · ${wh}h/sem`);
+              } catch (e: any) {
+                showToast(e.message || "Erreur");
+              } finally {
+                setSavingHours(false);
+              }
+            }}
+            style={[styles.saveHoursBtn, savingHours && { opacity: 0.6 }]}
+            disabled={savingHours}
+          >
+            {savingHours ? (
+              <ActivityIndicator color={colors.onBrandPrimary} />
+            ) : (
+              <>
+                <Ionicons name="checkmark-circle" size={18} color={colors.onBrandPrimary} />
+                <Text style={styles.saveHoursTxt}>Enregistrer les heures</Text>
+              </>
+            )}
+          </Pressable>
+
+          <Text style={styles.hint}>
+            Actuel : <Text style={{ fontWeight: "700", color: colors.onSurface }}>
+              {dailyHours}h / jour · {weeklyHours}h / semaine
+            </Text>
           </Text>
         </View>
 
@@ -421,4 +533,31 @@ const styles = StyleSheet.create({
   label: { fontSize: 12, color: colors.onSurfaceTertiary, marginTop: spacing.sm },
   hint: { fontSize: 11, color: colors.muted, marginTop: 6 },
   coefRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xs },
+  hoursRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xs },
+  hoursCol: { flex: 1, gap: 4 },
+  hoursPresets: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+  },
+  presetChip: {
+    backgroundColor: colors.brandSecondary,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+  },
+  presetTxt: { color: colors.onBrandSecondary, fontSize: 11, fontWeight: "700" },
+  saveHoursBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: colors.brandPrimary,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    marginTop: spacing.sm,
+  },
+  saveHoursTxt: { color: colors.onBrandPrimary, fontWeight: "700", fontSize: 14 },
 });

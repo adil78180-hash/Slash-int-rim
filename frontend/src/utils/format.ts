@@ -57,9 +57,13 @@ export function formatDateRange(start?: string | null, end?: string | null): str
 
 /**
  * Estimate the number of working hours over a date range, on the basis
- * of 7h/day × business days (Mon-Fri). End date is inclusive.
+ * of `dailyHours` × business days (Mon-Fri). End date is inclusive.
  */
-export function estimatedWorkHours(start?: string | null, end?: string | null): number {
+export function estimatedWorkHours(
+  start?: string | null,
+  end?: string | null,
+  dailyHours = 7,
+): number {
   if (!start || !end) return 0;
   const s = new Date(start);
   const e = new Date(end);
@@ -74,7 +78,7 @@ export function estimatedWorkHours(start?: string | null, end?: string | null): 
     if (dow !== 0 && dow !== 6) businessDays += 1;
     cur.setDate(cur.getDate() + 1);
   }
-  return businessDays * 7;
+  return Math.round(businessDays * dailyHours);
 }
 
 export function formatEuros(value: number): string {
@@ -95,15 +99,16 @@ export interface EstimatedTotals {
 
 /**
  * Estimate the total salary for the whole mission, in both gross and net.
- * Based on 7h × business days. `entrepriseRate` is the company hourly rate.
+ * Based on `dailyHours` × business days. `entrepriseRate` is the company hourly rate.
  */
 export function estimateMissionSalary(
   start: string | null | undefined,
   end: string | null | undefined,
   entrepriseRate: number,
   coefficient = 1.7,
+  dailyHours = 7,
 ): EstimatedTotals {
-  const hours = estimatedWorkHours(start, end);
+  const hours = estimatedWorkHours(start, end, dailyHours);
   const totalGross = hours * brutHourlyRate(entrepriseRate, coefficient);
   const totalNet = hours * netHourlyRate(entrepriseRate, coefficient);
   return { hours, totalGross, totalNet };

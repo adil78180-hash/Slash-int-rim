@@ -21,7 +21,7 @@ import { formatDateRange, formatRate, netHourlyRate, estimateMissionSalary, form
 
 export default function MissionDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { user, commission } = useAuth();
+  const { user, commission, dailyHours } = useAuth();
   const isCompany = user?.role === "company";
   const [mission, setMission] = useState<Mission | null>(null);
   const [applications, setApplications] = useState<Application[]>([]);
@@ -146,6 +146,7 @@ export default function MissionDetail() {
               mission.end_date,
               mission.hourly_rate,
               commission,
+              dailyHours,
             );
             if (est.hours <= 0) return null;
             const total = isCompany ? est.totalGross : est.totalNet;
@@ -160,7 +161,7 @@ export default function MissionDetail() {
                   <Text style={styles.salaryLabel}>{label}</Text>
                 </View>
                 <Text style={styles.salaryBreakdown}>
-                  Estimation sur {est.hours}h ({Math.round(est.hours / 7)} jours × 7h)
+                  Estimation sur {est.hours}h ({Math.round(est.hours / dailyHours)} jours × {dailyHours}h)
                 </Text>
               </View>
             );

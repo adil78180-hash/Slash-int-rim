@@ -5,6 +5,8 @@ type AuthCtx = {
   user: User | null;
   loading: boolean;
   commission: number;
+  dailyHours: number;
+  weeklyHours: number;
   signIn: (email: string, password: string) => Promise<User>;
   signUp: (payload: {
     email: string;
@@ -27,11 +29,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [commission, setCommission] = useState<number>(1.7);
+  const [dailyHours, setDailyHours] = useState<number>(7);
+  const [weeklyHours, setWeeklyHours] = useState<number>(35);
 
   const refreshCommission = useCallback(async () => {
     try {
-      const s = await api<{ commission_coefficient: number }>("/settings", { auth: false });
+      const s = await api<{
+        commission_coefficient: number;
+        daily_hours?: number;
+        weekly_hours?: number;
+      }>("/settings", { auth: false });
       if (typeof s.commission_coefficient === "number") setCommission(s.commission_coefficient);
+      if (typeof s.daily_hours === "number") setDailyHours(s.daily_hours);
+      if (typeof s.weekly_hours === "number") setWeeklyHours(s.weekly_hours);
     } catch {}
   }, []);
 
@@ -92,7 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <Ctx.Provider value={{ user, loading, commission, signIn, signUp, signOut, refresh, refreshCommission, setUserLocal: setUser }}>
+    <Ctx.Provider value={{ user, loading, commission, dailyHours, weeklyHours, signIn, signUp, signOut, refresh, refreshCommission, setUserLocal: setUser }}>
       {children}
     </Ctx.Provider>
   );

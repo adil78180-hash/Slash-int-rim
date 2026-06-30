@@ -619,7 +619,11 @@ async def candidate_earnings(user=Depends(get_current_user)):
 async def public_settings():
     """Public read of the global commission coefficient so the frontend can
     compute candidate net rates consistently."""
-    return {"commission_coefficient": await get_commission()}
+    return {
+        "commission_coefficient": await get_commission(),
+        "daily_hours": await get_daily_hours(),
+        "weekly_hours": await get_weekly_hours(),
+    }
 
 
 # ====================================================================
@@ -652,10 +656,14 @@ class SectorIn(BaseModel):
 
 # ---- Settings (singleton) ----
 DEFAULT_COMMISSION = 1.70
+DEFAULT_DAILY_HOURS = 7.0
+DEFAULT_WEEKLY_HOURS = 35.0
 
 
 class SettingsUpdate(BaseModel):
-    commission_coefficient: float = Field(..., ge=1.0, le=5.0)
+    commission_coefficient: Optional[float] = Field(default=None, ge=1.0, le=5.0)
+    daily_hours: Optional[float] = Field(default=None, ge=1.0, le=12.0)
+    weekly_hours: Optional[float] = Field(default=None, ge=1.0, le=60.0)
 
 
 async def get_commission() -> float:
@@ -666,6 +674,26 @@ async def get_commission() -> float:
         return float(doc["commission_coefficient"])
     except (TypeError, ValueError):
         return DEFAULT_COMMISSION
+
+
+async def get_daily_hours() -> float:
+    doc = await db.settings.find_one({"key": "global"}, {"_id": 0})
+    if not doc or "daily_hours" not in doc:
+        return DEFAULT_DAILY_HOURS
+    try:
+        return float(doc["daily_hours"])
+    except (TypeError, ValueError):
+        return DEFAULT_DAILY_HOURS
+
+
+async def get_weekly_hours() -> float:
+    doc = await db.settings.find_one({"key": "global"}, {"_id": 0})
+    if not doc or "weekly_hours" not in doc:
+        return DEFAULT_WEEKLY_HOURS
+    try:
+        return float(doc["weekly_hours"])
+    except (TypeError, ValueError):
+        return DEFAULT_WEEKLY_HOURS
 
 
 class AdminMissionIn(BaseModel):
@@ -1220,20 +1248,50 @@ async def admin_sector_delete(name: str, admin=Depends(require_admin)):
 # ---- Settings (singleton) ----
 @admin_router.get("/settings")
 async def admin_get_settings():
-    return {"commission_coefficient": await get_commission(), "default": DEFAULT_COMMISSION}
+    return {
+        "commission_coefficient": await get_commission(),
+        "daily_hours": await get_daily_hours(),
+        "weekly_hours": await get_weekly_hours(),
+        "default": DEFAULT_COMMISSION,
+        "default_daily_hours": DEFAULT_DAILY_HOURS,
+        "default_weekly_hours": DEFAULT_WEEKLY_HOURS,
+    }
 
 
 @admin_router.patch("/settings")
 async def admin_set_settings(payload: SettingsUpdate, admin=Depends(require_admin)):
-    coef = round(float(payload.commission_coefficient), 4)
+    update: dict = {"updated_at": datetime.now(timezone.utc)}
+    meta: dict = {}
+    if payload.commission_coefficient is not None:
+        coef = round(float(payload.commission_coefficient), 4)
+        update["commission_coefficient"] = coef
+        meta["commission_coefficient"] = coef
+    if payload.daily_hours is not None:
+        dh = round(float(payload.daily_hours), 2)
+        update["daily_hours"] = dh
+        meta["daily_hours"] = dh
+    if payload.weekly_hours is not None:
+        wh = round(float(payload.weekly_hours), 2)
+        update["weekly_hours"] = wh
+        meta["weekly_hours"] = wh
+    if not meta:
+        raise HTTPException(
+            status_code=400,
+            detail="Aucune valeur à mettre à jour.",
+        )
     await db.settings.update_one(
         {"key": "global"},
-        {"$set": {"commission_coefficient": coef, "updated_at": datetime.now(timezone.utc)}},
+        {"$set": update},
         upsert=True,
     )
-    await log_activity("admin.settings.commission", actor_id=admin["id"],
-                       target_type="settings", meta={"commission_coefficient": coef})
-    return {"ok": True, "commission_coefficient": coef}
+    await log_activity("admin.settings.update", actor_id=admin["id"],
+                       target_type="settings", meta=meta)
+    return {
+        "ok": True,
+        "commission_coefficient": await get_commission(),
+        "daily_hours": await get_daily_hours(),
+        "weekly_hours": await get_weekly_hours(),
+    }
 
 
 # ---- Activity logs ----
