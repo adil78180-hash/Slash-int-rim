@@ -171,6 +171,47 @@ class ApplicationIn(BaseModel):
     message: Optional[str] = None
 
 
+# ---- Timesheets (relevés d'heures hebdo) ----
+TIMESHEET_STATUSES = {"draft", "submitted", "validated", "contested"}
+
+
+class TimesheetIn(BaseModel):
+    mission_id: str
+    week_start: datetime  # Lundi 00:00 UTC de la semaine concernée
+    hours_by_day: List[float] = Field(...,
+        description="Tableau de 7 valeurs [Lun..Dim], heures travaillées")
+    notes: Optional[str] = None
+
+
+class TimesheetValidateIn(BaseModel):
+    status: str  # "validated" | "contested"
+    notes: Optional[str] = None
+
+
+class TimesheetOut(BaseModel):
+    id: str
+    mission_id: str
+    mission_title: Optional[str] = None
+    company_id: str
+    company_name: Optional[str] = None
+    candidate_id: str
+    candidate_name: Optional[str] = None
+    week_start: datetime
+    hours_by_day: List[float]
+    total_hours: float
+    hourly_rate: float
+    estimated_gross: float
+    estimated_net: float
+    status: str
+    submitted_at: Optional[datetime] = None
+    validated_at: Optional[datetime] = None
+    validated_by: Optional[str] = None
+    notes: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+
+
 class ApplicationOut(BaseModel):
     id: str
     mission_id: str
@@ -744,6 +785,178 @@ async def public_settings():
         "daily_hours": await get_daily_hours(),
         "weekly_hours": await get_weekly_hours(),
     }
+
+
+# ====================================================================
+#  TIMESHEETS (relevés d'heures hebdo)
+# ====================================================================
+
+
+def _monday_of(dt: datetime) -> datetime:
+    """Returns the Monday 00:00 UTC of the week containing dt."""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    dt = dt.astimezone(timezone.utc)
+    days = dt.weekday()  # Mon=0
+    monday = (dt - timedelta(days=days)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return monday
+
+
+async def _ts_to_out(doc: dict, *, missions_cache=None, users_cache=None) -> TimesheetOut:
+    m = None
+    if missions_cache and doc.get("mission_id") in missions_cache:
+        m = missions_cache[doc["mission_id"]]
+    else:
+        m = await db.missions.find_one({"id": doc["mission_id"]}, {"_id": 0})
+    candidate = None
+    if users_cache and doc.get("candidate_id") in users_cache:
+        candidate = users_cache[doc["candidate_id"]]
+    else:
+        candidate = await db.users.find_one({"id": doc["candidate_id"]}, {"_id": 0})
+    company = await db.users.find_one({"id": doc["company_id"]}, {"_id": 0})
+    coef = await get_commission()
+    rate = float((m or {}).get("hourly_rate", 0.0))
+    total = float(doc.get("total_hours", 0.0))
+    brut = total * (rate / coef if coef else 0)
+    net = brut * 0.78
+    return TimesheetOut(
+        id=doc["id"],
+        mission_id=doc["mission_id"],
+        mission_title=(m or {}).get("title"),
+        company_id=doc["company_id"],
+        company_name=(company or {}).get("company_name") or (company or {}).get("email"),
+        candidate_id=doc["candidate_id"],
+        candidate_name=(candidate or {}).get("full_name") or (candidate or {}).get("email"),
+        week_start=doc["week_start"],
+        hours_by_day=list(doc.get("hours_by_day", [0] * 7)),
+        total_hours=round(total, 2),
+        hourly_rate=rate,
+        estimated_gross=round(brut, 2),
+        estimated_net=round(net, 2),
+        status=doc.get("status", "draft"),
+        submitted_at=doc.get("submitted_at"),
+        validated_at=doc.get("validated_at"),
+        validated_by=doc.get("validated_by"),
+        notes=doc.get("notes"),
+        created_at=doc["created_at"],
+        updated_at=doc["updated_at"],
+    )
+
+
+@api_router.post("/timesheets", response_model=TimesheetOut)
+async def upsert_timesheet(payload: TimesheetIn, user=Depends(get_current_user)):
+    if user["role"] != "candidate":
+        raise HTTPException(status_code=403, detail="Réservé aux candidats")
+    if len(payload.hours_by_day) != 7:
+        raise HTTPException(status_code=400, detail="hours_by_day doit contenir 7 valeurs")
+    for h in payload.hours_by_day:
+        if h < 0 or h > 24:
+            raise HTTPException(status_code=400, detail="Heures invalides (0-24)")
+    mission = await db.missions.find_one({"id": payload.mission_id}, {"_id": 0})
+    if not mission:
+        raise HTTPException(status_code=404, detail="Mission introuvable")
+    monday = _monday_of(payload.week_start)
+    total = round(sum(payload.hours_by_day), 2)
+    now = datetime.now(timezone.utc)
+
+    # Upsert: one timesheet per (candidate, mission, week)
+    existing = await db.timesheets.find_one({
+        "candidate_id": user["id"],
+        "mission_id": payload.mission_id,
+        "week_start": monday,
+    }, {"_id": 0})
+    if existing and existing.get("status") in {"validated"}:
+        raise HTTPException(status_code=409,
+            detail="Relevé déjà validé, contactez l'admin pour modifier")
+
+    update = {
+        "candidate_id": user["id"],
+        "company_id": mission["company_id"],
+        "mission_id": payload.mission_id,
+        "week_start": monday,
+        "hours_by_day": [float(h) for h in payload.hours_by_day],
+        "total_hours": total,
+        "notes": payload.notes,
+        "status": "draft" if not existing else existing.get("status", "draft"),
+        "updated_at": now,
+    }
+    if not existing:
+        update["id"] = str(uuid.uuid4())
+        update["created_at"] = now
+        update["submitted_at"] = None
+        update["validated_at"] = None
+        update["validated_by"] = None
+    await db.timesheets.update_one(
+        {"candidate_id": user["id"], "mission_id": payload.mission_id, "week_start": monday},
+        {"$set": update},
+        upsert=True,
+    )
+    fresh = await db.timesheets.find_one({
+        "candidate_id": user["id"],
+        "mission_id": payload.mission_id,
+        "week_start": monday,
+    }, {"_id": 0})
+    return await _ts_to_out(fresh)
+
+
+@api_router.post("/timesheets/{ts_id}/submit", response_model=TimesheetOut)
+async def submit_timesheet(ts_id: str, user=Depends(get_current_user)):
+    doc = await db.timesheets.find_one({"id": ts_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Relevé introuvable")
+    if doc["candidate_id"] != user["id"]:
+        raise HTTPException(status_code=403, detail="Non autorisé")
+    if doc.get("status") not in {"draft", "contested"}:
+        raise HTTPException(status_code=400,
+            detail=f"Statut actuel: {doc.get('status')}")
+    now = datetime.now(timezone.utc)
+    await db.timesheets.update_one({"id": ts_id},
+        {"$set": {"status": "submitted", "submitted_at": now, "updated_at": now}})
+    return await _ts_to_out(await db.timesheets.find_one({"id": ts_id}, {"_id": 0}))
+
+
+@api_router.get("/timesheets/me", response_model=List[TimesheetOut])
+async def my_timesheets(user=Depends(get_current_user)):
+    if user["role"] == "admin":
+        cursor = db.timesheets.find({}, {"_id": 0}).sort("week_start", -1).limit(300)
+    elif user["role"] == "company":
+        cursor = db.timesheets.find({"company_id": user["id"]}, {"_id": 0})\
+            .sort("week_start", -1).limit(200)
+    else:
+        cursor = db.timesheets.find({"candidate_id": user["id"]}, {"_id": 0})\
+            .sort("week_start", -1).limit(200)
+    items = []
+    async for d in cursor:
+        items.append(await _ts_to_out(d))
+    return items
+
+
+@api_router.patch("/timesheets/{ts_id}/validate", response_model=TimesheetOut)
+async def company_validate_timesheet(ts_id: str, payload: TimesheetValidateIn,
+                                       user=Depends(get_current_user)):
+    if user["role"] != "company":
+        raise HTTPException(status_code=403, detail="Réservé aux entreprises")
+    if payload.status not in {"validated", "contested"}:
+        raise HTTPException(status_code=400, detail="Statut invalide")
+    doc = await db.timesheets.find_one({"id": ts_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Relevé introuvable")
+    if doc["company_id"] != user["id"]:
+        raise HTTPException(status_code=403, detail="Pas votre mission")
+    if doc.get("status") != "submitted":
+        raise HTTPException(status_code=400,
+            detail="Le relevé doit être soumis pour être validé")
+    now = datetime.now(timezone.utc)
+    update = {
+        "status": payload.status,
+        "validated_at": now,
+        "validated_by": user["id"],
+        "updated_at": now,
+    }
+    if payload.notes:
+        update["notes"] = payload.notes
+    await db.timesheets.update_one({"id": ts_id}, {"$set": update})
+    return await _ts_to_out(await db.timesheets.find_one({"id": ts_id}, {"_id": 0}))
 
 
 # ====================================================================
@@ -1429,6 +1642,49 @@ async def admin_sector_delete(name: str, admin=Depends(require_admin)):
     await log_activity("admin.sector.delete", actor_id=admin["id"],
                        target_type="sector", meta={"name": name})
     return {"ok": True}
+
+
+# ---- Admin Timesheets ----
+@admin_router.get("/timesheets", response_model=List[TimesheetOut])
+async def admin_list_timesheets(
+    status_filter: Optional[str] = Query(None, alias="status"),
+    admin=Depends(require_admin),
+):
+    q: dict = {}
+    if status_filter and status_filter in TIMESHEET_STATUSES:
+        q["status"] = status_filter
+    cursor = db.timesheets.find(q, {"_id": 0}).sort("week_start", -1).limit(300)
+    items = []
+    async for d in cursor:
+        items.append(await _ts_to_out(d))
+    return items
+
+
+@admin_router.patch("/timesheets/{ts_id}", response_model=TimesheetOut)
+async def admin_update_timesheet(
+    ts_id: str, payload: TimesheetValidateIn, admin=Depends(require_admin)
+):
+    if payload.status not in TIMESHEET_STATUSES:
+        raise HTTPException(status_code=400, detail="Statut invalide")
+    doc = await db.timesheets.find_one({"id": ts_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Relevé introuvable")
+    now = datetime.now(timezone.utc)
+    update = {"status": payload.status, "updated_at": now}
+    if payload.status == "validated":
+        update["validated_at"] = now
+        update["validated_by"] = admin["id"]
+    if payload.notes is not None:
+        update["notes"] = payload.notes
+    await db.timesheets.update_one({"id": ts_id}, {"$set": update})
+    await log_activity(
+        "admin.timesheet.update",
+        actor_id=admin["id"],
+        target_type="timesheet",
+        target_id=ts_id,
+        meta={"status": payload.status},
+    )
+    return await _ts_to_out(await db.timesheets.find_one({"id": ts_id}, {"_id": 0}))
 
 
 # ---- Settings (singleton) ----

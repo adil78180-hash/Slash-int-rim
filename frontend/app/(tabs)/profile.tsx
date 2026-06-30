@@ -248,6 +248,25 @@ export default function ProfileTab() {
             </Pressable>
           )}
 
+          {!editing && (
+            <Pressable
+              testID="open-timesheets-btn"
+              onPress={() => router.push("/timesheets")}
+              style={styles.docsShortcut}
+            >
+              <View style={[styles.docsIcon, { backgroundColor: colors.brandSecondary }]}>
+                <Ionicons name="time" size={20} color={colors.onBrandSecondary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.docsTitle}>Relevés d'heures</Text>
+                <Text style={styles.docsSub}>
+                  {isCompany ? "Valider les heures de vos candidats" : "Saisir mes heures hebdo"}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </Pressable>
+          )}
+
           <Pressable
             testID="signout-btn"
             style={styles.logoutBtn}

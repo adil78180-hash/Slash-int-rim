@@ -149,6 +149,23 @@ export default function AdminMore() {
       <ScrollView contentContainerStyle={styles.scroll}>
         <Text style={styles.title}>Outils admin</Text>
 
+        <Pressable
+          testID="admin-timesheets-shortcut"
+          onPress={() => router.push("/timesheets")}
+          style={styles.shortcutCard}
+        >
+          <View style={styles.shortcutIcon}>
+            <Ionicons name="time" size={22} color={colors.onBrandPrimary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.shortcutTitle}>Relevés d'heures</Text>
+            <Text style={styles.shortcutSub}>
+              Voir et valider tous les relevés candidats / entreprises
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+        </Pressable>
+
         {/* Commission coefficient */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Coefficient de commission</Text>
@@ -560,4 +577,24 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   saveHoursTxt: { color: colors.onBrandPrimary, fontWeight: "700", fontSize: 14 },
+  shortcutCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  shortcutIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: colors.brandPrimary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  shortcutTitle: { color: colors.onSurface, fontWeight: "800", fontSize: 15 },
+  shortcutSub: { color: colors.muted, fontSize: 12, marginTop: 2 },
 });
