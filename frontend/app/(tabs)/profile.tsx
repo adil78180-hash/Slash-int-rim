@@ -218,6 +218,36 @@ export default function ProfileTab() {
             </View>
           )}
 
+          {!isCompany && !editing && (
+            <Pressable
+              testID="open-documents-btn"
+              onPress={() => router.push("/documents")}
+              style={styles.docsShortcut}
+            >
+              <View style={styles.docsIcon}>
+                <Ionicons name="shield-checkmark" size={20} color={colors.onBrandPrimary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.docsTitle}>Mes documents</Text>
+                <Text style={styles.docsSub}>
+                  CNI, carte vitale, justificatif, RIB
+                </Text>
+              </View>
+              {(() => {
+                const ds = user?.documents_summary || {};
+                const verified = ["id_card", "vital_card", "address_proof", "rib"].filter(
+                  (k) => (ds as any)[k]?.status === "verified",
+                ).length;
+                return (
+                  <View style={styles.docsBadge}>
+                    <Text style={styles.docsBadgeTxt}>{verified}/4</Text>
+                  </View>
+                );
+              })()}
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </Pressable>
+          )}
+
           <Pressable
             testID="signout-btn"
             style={styles.logoutBtn}
@@ -419,4 +449,31 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   checklistCtaTxt: { color: colors.onBrandPrimary, fontWeight: "700", fontSize: 13 },
+  docsShortcut: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  docsIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.brandPrimary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  docsTitle: { color: colors.onSurface, fontWeight: "800", fontSize: 15 },
+  docsSub: { color: colors.muted, fontSize: 12, marginTop: 1 },
+  docsBadge: {
+    backgroundColor: colors.brandSecondary,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+  },
+  docsBadgeTxt: { color: colors.onBrandSecondary, fontWeight: "800", fontSize: 12 },
 });

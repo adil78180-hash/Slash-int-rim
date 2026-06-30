@@ -10,14 +10,26 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "fr.slashinterim.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Scanner vos documents pour valider votre profil",
+        "NSPhotoLibraryUsageDescription": "Sélectionner vos documents depuis la galerie",
+        "NSLocationWhenInUseUsageDescription": "Afficher les missions proches de vous"
+      }
     },
     "android": {
+      "package": "fr.slashinterim.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"
       },
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "permissions": [
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE",
+        "READ_MEDIA_IMAGES"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -33,6 +45,13 @@
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#FFFFFF"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Sélectionner vos documents depuis la galerie",
+          "cameraPermission": "Scanner vos documents pour valider votre profil"
         }
       ],
       "expo-font"

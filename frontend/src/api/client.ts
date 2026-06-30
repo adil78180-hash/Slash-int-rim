@@ -64,6 +64,27 @@ export async function api<T = any>(path: string, opts: Options = {}): Promise<T>
 
 export type Role = "candidate" | "company";
 
+export type DocumentStatus = "missing" | "pending" | "verified" | "rejected";
+
+export type UserDocument = {
+  status: DocumentStatus;
+  uploaded_at?: string | null;
+  reviewed_at?: string | null;
+  notes?: string | null;
+  has_file: boolean;
+  label: string;
+};
+
+export type DocumentsSummary = Record<string, UserDocument>;
+
+export const DOCUMENT_TYPE_ORDER = [
+  "id_card",
+  "vital_card",
+  "address_proof",
+  "rib",
+] as const;
+export type DocumentType = (typeof DOCUMENT_TYPE_ORDER)[number];
+
 export type User = {
   id: string;
   email: string;
@@ -75,6 +96,7 @@ export type User = {
   bio?: string | null;
   skills: string[];
   sectors: string[];
+  documents_summary?: DocumentsSummary;
   created_at: string;
 };
 

@@ -93,6 +93,7 @@ class UserPublic(BaseModel):
     scope_sectors: List[str] = []
     scope_cities: List[str] = []
     active: bool = True
+    documents_summary: dict = Field(default_factory=dict)
     created_at: datetime
 
 
@@ -110,6 +111,28 @@ class ProfileUpdate(BaseModel):
     bio: Optional[str] = None
     skills: Optional[List[str]] = None
     sectors: Optional[List[str]] = None
+
+
+# ---- Identity / KYC documents ----
+DOCUMENT_TYPES = {
+    "id_card": "Pièce d'identité (CNI / Passeport)",
+    "vital_card": "Carte vitale",
+    "address_proof": "Justificatif de domicile",
+    "rib": "RIB (relevé d'identité bancaire)",
+}
+DOC_STATUSES = {"missing", "pending", "verified", "rejected"}
+
+
+class DocumentUploadIn(BaseModel):
+    # Base64 payload (without `data:...` prefix). Backend stays format-agnostic.
+    data: str = Field(..., min_length=20)
+    mime_type: str = Field(..., min_length=3, max_length=64)
+    filename: Optional[str] = None
+
+
+class DocumentDecisionIn(BaseModel):
+    status: str  # "verified" | "rejected"
+    notes: Optional[str] = None
 
 
 class MissionIn(BaseModel):
@@ -206,6 +229,23 @@ async def require_role(role: str):
     return _dep
 
 
+def _build_doc_summary(doc: dict) -> dict:
+    """Returns {doc_type: {status, uploaded_at, reviewed_at, notes}} (without raw data)."""
+    docs = doc.get("documents", {}) or {}
+    out = {}
+    for key in DOCUMENT_TYPES.keys():
+        d = docs.get(key) or {}
+        out[key] = {
+            "status": d.get("status", "missing"),
+            "uploaded_at": d.get("uploaded_at"),
+            "reviewed_at": d.get("reviewed_at"),
+            "notes": d.get("notes"),
+            "has_file": bool(d.get("data")),
+            "label": DOCUMENT_TYPES[key],
+        }
+    return out
+
+
 def _user_to_public(doc: dict) -> UserPublic:
     return UserPublic(
         id=doc["id"],
@@ -221,6 +261,7 @@ def _user_to_public(doc: dict) -> UserPublic:
         scope_sectors=doc.get("scope_sectors", []) or [],
         scope_cities=doc.get("scope_cities", []) or [],
         active=doc.get("active", True),
+        documents_summary=_build_doc_summary(doc),
         created_at=doc["created_at"],
     )
 
@@ -304,6 +345,85 @@ async def update_profile(payload: ProfileUpdate, user=Depends(get_current_user))
         await db.users.update_one({"id": user["id"]}, {"$set": update})
     fresh = await db.users.find_one({"id": user["id"]}, {"_id": 0})
     return _user_to_public(fresh)
+
+
+# ---- KYC documents (candidate) ----
+MAX_DOC_SIZE = 6 * 1024 * 1024  # ~6 MB of base64 payload
+
+
+@api_router.get("/profile/documents")
+async def list_my_documents(user=Depends(get_current_user)):
+    fresh = await db.users.find_one({"id": user["id"]}, {"_id": 0})
+    return _build_doc_summary(fresh or {})
+
+
+@api_router.post("/profile/documents/{doc_type}")
+async def upload_my_document(doc_type: str, payload: DocumentUploadIn,
+                              user=Depends(get_current_user)):
+    if doc_type not in DOCUMENT_TYPES:
+        raise HTTPException(status_code=400,
+                             detail=f"Type de document inconnu: {doc_type}")
+    if len(payload.data) > MAX_DOC_SIZE:
+        raise HTTPException(status_code=413,
+                             detail="Fichier trop volumineux (max 6 Mo).")
+    now = datetime.now(timezone.utc)
+    field = f"documents.{doc_type}"
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {
+            field: {
+                "status": "pending",
+                "data": payload.data,
+                "mime_type": payload.mime_type,
+                "filename": payload.filename,
+                "uploaded_at": now,
+                "reviewed_at": None,
+                "notes": None,
+            }
+        }},
+    )
+    await log_activity(
+        "candidate.document.upload",
+        actor_id=user["id"],
+        target_type="user_document",
+        target_id=user["id"],
+        meta={"doc_type": doc_type, "mime_type": payload.mime_type},
+    )
+    fresh = await db.users.find_one({"id": user["id"]}, {"_id": 0})
+    return _build_doc_summary(fresh or {})
+
+
+@api_router.delete("/profile/documents/{doc_type}")
+async def delete_my_document(doc_type: str, user=Depends(get_current_user)):
+    if doc_type not in DOCUMENT_TYPES:
+        raise HTTPException(status_code=400,
+                             detail=f"Type de document inconnu: {doc_type}")
+    field = f"documents.{doc_type}"
+    await db.users.update_one({"id": user["id"]}, {"$unset": {field: ""}})
+    fresh = await db.users.find_one({"id": user["id"]}, {"_id": 0})
+    return _build_doc_summary(fresh or {})
+
+
+@api_router.get("/profile/documents/{doc_type}/file")
+async def get_my_document_file(doc_type: str, user=Depends(get_current_user)):
+    """Returns the raw base64 payload so the candidate can preview their own file."""
+    if doc_type not in DOCUMENT_TYPES:
+        raise HTTPException(status_code=400, detail="Type inconnu")
+    fresh = await db.users.find_one({"id": user["id"]}, {"_id": 0})
+    d = ((fresh or {}).get("documents") or {}).get(doc_type) or {}
+    if not d.get("data"):
+        raise HTTPException(status_code=404, detail="Document non téléversé")
+    return {
+        "doc_type": doc_type,
+        "label": DOCUMENT_TYPES[doc_type],
+        "mime_type": d.get("mime_type"),
+        "filename": d.get("filename"),
+        "data": d["data"],
+        "status": d.get("status", "pending"),
+        "uploaded_at": d.get("uploaded_at"),
+        "reviewed_at": d.get("reviewed_at"),
+        "notes": d.get("notes"),
+    }
 
 
 # ---- Missions ----
@@ -1067,6 +1187,72 @@ async def admin_promote(user_id: str, admin=Depends(require_admin)):
     await log_activity("admin.user.promote", actor_id=admin["id"],
                        target_type="user", target_id=user_id)
     return {"ok": True, "role": "admin"}
+
+
+# ---- KYC review (admin) ----
+@admin_router.get("/users/{user_id}/documents")
+async def admin_list_user_documents(user_id: str, admin=Depends(require_admin)):
+    doc = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable")
+    return _build_doc_summary(doc)
+
+
+@admin_router.get("/users/{user_id}/documents/{doc_type}/file")
+async def admin_get_user_document(user_id: str, doc_type: str,
+                                   admin=Depends(require_admin)):
+    if doc_type not in DOCUMENT_TYPES:
+        raise HTTPException(status_code=400, detail="Type inconnu")
+    fresh = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not fresh:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable")
+    d = (fresh.get("documents") or {}).get(doc_type) or {}
+    if not d.get("data"):
+        raise HTTPException(status_code=404, detail="Document non téléversé")
+    return {
+        "doc_type": doc_type,
+        "label": DOCUMENT_TYPES[doc_type],
+        "mime_type": d.get("mime_type"),
+        "filename": d.get("filename"),
+        "data": d["data"],
+        "status": d.get("status", "pending"),
+        "uploaded_at": d.get("uploaded_at"),
+        "reviewed_at": d.get("reviewed_at"),
+        "notes": d.get("notes"),
+    }
+
+
+@admin_router.patch("/users/{user_id}/documents/{doc_type}")
+async def admin_decide_user_document(user_id: str, doc_type: str,
+                                      payload: DocumentDecisionIn,
+                                      admin=Depends(require_admin)):
+    if doc_type not in DOCUMENT_TYPES:
+        raise HTTPException(status_code=400, detail="Type inconnu")
+    if payload.status not in {"verified", "rejected", "pending"}:
+        raise HTTPException(status_code=400,
+                             detail="Statut invalide (verified/rejected/pending)")
+    fresh = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not fresh:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable")
+    d = (fresh.get("documents") or {}).get(doc_type)
+    if not d:
+        raise HTTPException(status_code=404, detail="Document non téléversé")
+    now = datetime.now(timezone.utc)
+    update = {
+        f"documents.{doc_type}.status": payload.status,
+        f"documents.{doc_type}.reviewed_at": now,
+        f"documents.{doc_type}.notes": payload.notes,
+    }
+    await db.users.update_one({"id": user_id}, {"$set": update})
+    await log_activity(
+        f"admin.document.{payload.status}",
+        actor_id=admin["id"],
+        target_type="user_document",
+        target_id=user_id,
+        meta={"doc_type": doc_type, "notes": payload.notes},
+    )
+    fresh2 = await db.users.find_one({"id": user_id}, {"_id": 0})
+    return _build_doc_summary(fresh2 or {})
 
 
 # ---- Missions mgmt ----

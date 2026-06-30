@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -177,6 +180,16 @@ export default function AdminUserDetail() {
           )}
         </View>
 
+        {/* Identity verification documents (candidates only) */}
+        {isCandidate && user.documents_summary && (
+          <AdminDocumentsSection
+            userId={user.id}
+            summary={user.documents_summary}
+            onChanged={load}
+            showToast={showToast}
+          />
+        )}
+
         {/* Company missions */}
         {isCompany && user.missions && user.missions.length > 0 && (
           <View>
@@ -251,6 +264,201 @@ function InfoRow({ label, value }: { label: string; value: string }) {
     <View style={styles.infoRow}>
       <Text style={styles.infoLabel}>{label}</Text>
       <Text style={styles.infoValue}>{value}</Text>
+    </View>
+  );
+}
+
+const DOC_KEYS = ["id_card", "vital_card", "address_proof", "rib"] as const;
+const DOC_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
+  id_card: "card-outline",
+  vital_card: "medkit-outline",
+  address_proof: "home-outline",
+  rib: "wallet-outline",
+};
+
+function AdminDocumentsSection({
+  userId,
+  summary,
+  onChanged,
+  showToast,
+}: {
+  userId: string;
+  summary: Record<string, any>;
+  onChanged: () => void;
+  showToast: (m: string) => void;
+}) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<any | null>(null);
+  const [rejectFor, setRejectFor] = useState<string | null>(null);
+  const [notes, setNotes] = useState("");
+
+  const decide = async (key: string, status: "verified" | "rejected", note?: string) => {
+    setBusy(key);
+    try {
+      await api(`/admin/users/${userId}/documents/${key}`, {
+        method: "PATCH",
+        body: { status, notes: note || null },
+      });
+      showToast(status === "verified" ? "Document validé" : "Document refusé");
+      setRejectFor(null);
+      setNotes("");
+      onChanged();
+    } catch (e: any) {
+      showToast(e.message || "Erreur");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const openFile = async (key: string) => {
+    try {
+      const f = await api<any>(`/admin/users/${userId}/documents/${key}/file`);
+      setViewer(f);
+    } catch (e: any) {
+      showToast(e.message || "Erreur");
+    }
+  };
+
+  return (
+    <View>
+      <Text style={styles.sectionTitle}>Documents d'identité</Text>
+      {DOC_KEYS.map((k) => {
+        const d = summary[k] || { status: "missing", has_file: false, label: k };
+        const isPending = d.status === "pending";
+        const isVerified = d.status === "verified";
+        const isRejected = d.status === "rejected";
+        return (
+          <View key={k} style={styles.itemCard} testID={`admin-doc-${k}`}>
+            <Ionicons name={DOC_ICONS[k]} size={22} color={colors.brandPrimary} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.itemTitle}>{d.label}</Text>
+              <Text style={styles.itemMeta}>
+                {isVerified
+                  ? "✅ Vérifié"
+                  : isPending
+                  ? "🟡 En attente"
+                  : isRejected
+                  ? "❌ Refusé"
+                  : "Non fourni"}
+                {d.uploaded_at
+                  ? `  ·  Téléversé ${new Date(d.uploaded_at).toLocaleDateString("fr-FR")}`
+                  : ""}
+              </Text>
+              {isRejected && d.notes ? (
+                <Text style={[styles.itemMeta, { color: colors.error }]}>
+                  Motif : {d.notes}
+                </Text>
+              ) : null}
+              {d.has_file && (
+                <View style={{ flexDirection: "row", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+                  <Pressable
+                    testID={`admin-view-${k}`}
+                    onPress={() => openFile(k)}
+                    style={[styles.miniBtn, { backgroundColor: colors.surfaceTertiary }]}
+                  >
+                    <Ionicons name="eye-outline" size={13} color={colors.onSurface} />
+                    <Text style={styles.miniBtnTxt}>Voir</Text>
+                  </Pressable>
+                  {!isVerified && (
+                    <Pressable
+                      testID={`admin-verify-${k}`}
+                      onPress={() => decide(k, "verified")}
+                      disabled={busy === k}
+                      style={[styles.miniBtn, { backgroundColor: "#DCFCE7" }]}
+                    >
+                      <Ionicons name="checkmark" size={13} color="#15803D" />
+                      <Text style={[styles.miniBtnTxt, { color: "#15803D" }]}>Valider</Text>
+                    </Pressable>
+                  )}
+                  {!isRejected && (
+                    <Pressable
+                      testID={`admin-reject-${k}`}
+                      onPress={() => { setRejectFor(k); setNotes(""); }}
+                      disabled={busy === k}
+                      style={[styles.miniBtn, { backgroundColor: "#FEE2E2" }]}
+                    >
+                      <Ionicons name="close" size={13} color="#B91C1C" />
+                      <Text style={[styles.miniBtnTxt, { color: "#B91C1C" }]}>Refuser</Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
+            </View>
+          </View>
+        );
+      })}
+
+      {/* Reject reason modal */}
+      <Modal
+        visible={!!rejectFor}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setRejectFor(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Motif de refus</Text>
+            <TextInput
+              value={notes}
+              onChangeText={setNotes}
+              placeholder="Ex : document illisible, expiré, …"
+              placeholderTextColor={colors.muted}
+              multiline
+              style={styles.modalInput}
+              testID="reject-notes-input"
+              autoFocus
+            />
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Pressable
+                style={[styles.miniBtn, { backgroundColor: colors.surfaceTertiary, flex: 1, justifyContent: "center" }]}
+                onPress={() => setRejectFor(null)}
+              >
+                <Text style={styles.miniBtnTxt}>Annuler</Text>
+              </Pressable>
+              <Pressable
+                testID="confirm-reject-btn"
+                style={[styles.miniBtn, { backgroundColor: "#FEE2E2", flex: 1, justifyContent: "center" }]}
+                onPress={() => rejectFor && decide(rejectFor, "rejected", notes.trim() || "Document non conforme")}
+              >
+                <Text style={[styles.miniBtnTxt, { color: "#B91C1C" }]}>Refuser</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* File viewer */}
+      <Modal
+        visible={!!viewer}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setViewer(null)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setViewer(null)}>
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: spacing.sm }}>
+              <Text style={styles.modalTitle}>{viewer?.label}</Text>
+              <Pressable onPress={() => setViewer(null)} testID="close-doc-viewer">
+                <Ionicons name="close" size={22} color={colors.onSurface} />
+              </Pressable>
+            </View>
+            {viewer && (viewer.mime_type || "").startsWith("image/") ? (
+              <Image
+                source={{ uri: `data:${viewer.mime_type};base64,${viewer.data}` }}
+                style={{ width: "100%", height: 460, backgroundColor: "#000" }}
+                resizeMode="contain"
+              />
+            ) : (
+              <View style={{ padding: spacing.lg, alignItems: "center", gap: 8 }}>
+                <Ionicons name="document-text" size={64} color={colors.brandPrimary} />
+                <Text style={{ color: colors.muted }}>
+                  Fichier {viewer?.mime_type || "?"} — téléchargez via API admin.
+                </Text>
+              </View>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -364,4 +572,38 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   toastTxt: { color: colors.onSurfaceInverse, fontWeight: "600" },
+  miniBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+  },
+  miniBtnTxt: { fontSize: 11, fontWeight: "700", color: colors.onSurface },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: spacing.lg,
+  },
+  modalCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    width: "100%",
+    maxWidth: 480,
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  modalTitle: { fontWeight: "800", fontSize: 16, color: colors.onSurface },
+  modalInput: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    padding: spacing.sm,
+    minHeight: 80,
+    color: colors.onSurface,
+    textAlignVertical: "top",
+  },
 });
