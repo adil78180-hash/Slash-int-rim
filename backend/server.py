@@ -1,5 +1,7 @@
 from fastapi import FastAPI, APIRouter, HTTPException, Depends, status, Query
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -1295,6 +1297,49 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# ---- Static frontend (Expo web build) ----
+# When deployed in single-service mode, the Expo web export sits next to
+# the backend. We serve it at root as a fallback so the deployed URL shows
+# the app instead of a JSON 404. If the dist folder is not present (local
+# dev), this whole block is a no-op.
+_FRONTEND_DIST_CANDIDATES = [
+    Path("/app/frontend/dist"),
+    Path(__file__).parent.parent / "frontend" / "dist",
+    Path(__file__).parent / "dist",
+]
+FRONTEND_DIST: Optional[Path] = next(
+    (p for p in _FRONTEND_DIST_CANDIDATES if p.exists() and (p / "index.html").exists()),
+    None,
+)
+
+if FRONTEND_DIST is not None:
+    _INDEX_HTML = FRONTEND_DIST / "index.html"
+
+    # Mount static asset folders that Expo Web generates.
+    for sub in ("_expo", "assets"):
+        sub_path = FRONTEND_DIST / sub
+        if sub_path.exists():
+            app.mount(f"/{sub}", StaticFiles(directory=str(sub_path)), name=f"static-{sub}")
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    async def _favicon():
+        ico = FRONTEND_DIST / "favicon.ico"
+        if ico.exists():
+            return FileResponse(str(ico))
+        raise HTTPException(status_code=404)
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def _spa_fallback(full_path: str):
+        # Never swallow API routes.
+        if full_path.startswith("api/") or full_path.startswith("api"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        # Serve concrete files when they exist (e.g. metadata.json, manifest, etc.).
+        candidate = FRONTEND_DIST / full_path
+        if candidate.is_file():
+            return FileResponse(str(candidate))
+        # Otherwise return index.html for client-side routing.
+        return FileResponse(str(_INDEX_HTML))
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
