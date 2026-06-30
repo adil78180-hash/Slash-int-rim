@@ -267,6 +267,25 @@ export default function ProfileTab() {
             </Pressable>
           )}
 
+          {isCompany && !editing && (
+            <Pressable
+              testID="open-invoices-btn"
+              onPress={() => router.push("/invoices")}
+              style={styles.docsShortcut}
+            >
+              <View style={[styles.docsIcon, { backgroundColor: "#16A34A" }]}>
+                <Ionicons name="receipt" size={20} color="#fff" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.docsTitle}>Mes factures</Text>
+                <Text style={styles.docsSub}>
+                  Voir, télécharger et payer (SEPA)
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </Pressable>
+          )}
+
           <Pressable
             testID="signout-btn"
             style={styles.logoutBtn}

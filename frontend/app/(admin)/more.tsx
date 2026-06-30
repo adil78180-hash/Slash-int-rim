@@ -166,6 +166,23 @@ export default function AdminMore() {
           <Ionicons name="chevron-forward" size={18} color={colors.muted} />
         </Pressable>
 
+        <Pressable
+          testID="admin-invoices-shortcut"
+          onPress={() => router.push("/invoices")}
+          style={styles.shortcutCard}
+        >
+          <View style={[styles.shortcutIcon, { backgroundColor: "#16A34A" }]}>
+            <Ionicons name="receipt" size={22} color="#fff" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.shortcutTitle}>Factures</Text>
+            <Text style={styles.shortcutSub}>
+              Générer, émettre et suivre les factures entreprises
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+        </Pressable>
+
         {/* Commission coefficient */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Coefficient de commission</Text>

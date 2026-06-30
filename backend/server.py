@@ -175,6 +175,66 @@ class ApplicationIn(BaseModel):
 TIMESHEET_STATUSES = {"draft", "submitted", "validated", "contested"}
 
 
+# ---- Invoices (facturation entreprise) ----
+INVOICE_STATUSES = {"draft", "issued", "paid", "cancelled"}
+GOCARDLESS_LINK = "https://manage.gocardless.com/setup-payments/share?payment_type=mandate"
+
+
+class InvoiceLineOut(BaseModel):
+    mission_id: str
+    mission_title: Optional[str] = None
+    week_start: Optional[datetime] = None
+    total_hours: float
+    hourly_rate_ht: float
+    line_total_ht: float
+
+
+class InvoiceOut(BaseModel):
+    id: str
+    number: str
+    company_id: str
+    company_name: Optional[str] = None
+    period_start: datetime
+    period_end: datetime
+    lines: List[InvoiceLineOut] = []
+    subtotal_ht: float
+    vat_rate: float
+    vat_amount: float
+    total_ttc: float
+    status: str
+    issued_at: Optional[datetime] = None
+    due_date: Optional[datetime] = None
+    paid_at: Optional[datetime] = None
+    notes: Optional[str] = None
+    gocardless_link: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class GenerateInvoicesIn(BaseModel):
+    month: str = Field(..., description="YYYY-MM, mois facturé")
+    company_id: Optional[str] = None
+
+
+class InvoiceStatusIn(BaseModel):
+    status: str  # paid | cancelled | issued
+    notes: Optional[str] = None
+
+
+# Billing settings (singleton)
+class BillingSettingsIn(BaseModel):
+    company_legal_name: Optional[str] = None
+    siret: Optional[str] = None
+    vat_number: Optional[str] = None
+    address: Optional[str] = None
+    iban: Optional[str] = None
+    bic: Optional[str] = None
+    vat_rate: Optional[float] = None  # e.g. 0.20
+    payment_terms_days: Optional[int] = None
+    late_fee_clause: Optional[str] = None
+    gocardless_share_link: Optional[str] = None
+
+
 class TimesheetIn(BaseModel):
     mission_id: str
     week_start: datetime  # Lundi 00:00 UTC de la semaine concernée
@@ -1736,6 +1796,346 @@ async def admin_set_settings(payload: SettingsUpdate, admin=Depends(require_admi
     }
 
 
+# ============================================================
+#                  INVOICES (FACTURATION)
+# ============================================================
+
+
+DEFAULT_BILLING = {
+    "company_legal_name": "Slash Intérim",
+    "siret": "À compléter",
+    "vat_number": "FR00000000000",
+    "address": "À compléter",
+    "iban": "À compléter",
+    "bic": "À compléter",
+    "vat_rate": 0.20,
+    "payment_terms_days": 30,
+    "late_fee_clause": "En cas de retard de paiement, des pénalités de retard "
+                       "au taux légal en vigueur seront appliquées ainsi qu'une "
+                       "indemnité forfaitaire de 40 € (Art. L441-10 Code de commerce).",
+    "gocardless_share_link": GOCARDLESS_LINK,
+}
+
+
+async def get_billing_settings() -> dict:
+    doc = await db.settings.find_one({"key": "billing"}, {"_id": 0}) or {}
+    out = {**DEFAULT_BILLING}
+    for k in DEFAULT_BILLING.keys():
+        if k in doc and doc[k] is not None:
+            out[k] = doc[k]
+    return out
+
+
+@admin_router.get("/billing-settings")
+async def admin_get_billing_settings():
+    return await get_billing_settings()
+
+
+@admin_router.patch("/billing-settings")
+async def admin_update_billing_settings(payload: BillingSettingsIn,
+                                          admin=Depends(require_admin)):
+    update = {k: v for k, v in payload.dict().items() if v is not None}
+    if not update:
+        raise HTTPException(status_code=400, detail="Aucune valeur fournie")
+    update["updated_at"] = datetime.now(timezone.utc)
+    await db.settings.update_one({"key": "billing"}, {"$set": update}, upsert=True)
+    await log_activity("admin.billing_settings.update", actor_id=admin["id"],
+                        target_type="billing_settings", meta=update)
+    return await get_billing_settings()
+
+
+async def _next_invoice_number() -> str:
+    year = datetime.now(timezone.utc).year
+    # Count existing invoices for this year + 1
+    count = await db.invoices.count_documents({
+        "number": {"$regex": f"^F-{year}-"}
+    })
+    return f"F-{year}-{count + 1:04d}"
+
+
+def _build_invoice_doc(company: dict, lines: list, bill: dict,
+                       period_start: datetime, period_end: datetime,
+                       number: str) -> dict:
+    subtotal = sum(l["line_total_ht"] for l in lines)
+    vat_rate = float(bill.get("vat_rate", 0.20))
+    vat_amount = round(subtotal * vat_rate, 2)
+    total_ttc = round(subtotal + vat_amount, 2)
+    now = datetime.now(timezone.utc)
+    due = now + timedelta(days=int(bill.get("payment_terms_days", 30)))
+    return {
+        "id": str(uuid.uuid4()),
+        "number": number,
+        "company_id": company["id"],
+        "company_name": company.get("company_name") or company.get("email"),
+        "company_email": company.get("email"),
+        "period_start": period_start,
+        "period_end": period_end,
+        "lines": lines,
+        "subtotal_ht": round(subtotal, 2),
+        "vat_rate": vat_rate,
+        "vat_amount": vat_amount,
+        "total_ttc": total_ttc,
+        "status": "draft",
+        "issued_at": None,
+        "due_date": due,
+        "paid_at": None,
+        "notes": None,
+        "gocardless_link": bill.get("gocardless_share_link") or GOCARDLESS_LINK,
+        "created_at": now,
+        "updated_at": now,
+    }
+
+
+@admin_router.post("/invoices/generate")
+async def admin_generate_invoices(payload: GenerateInvoicesIn,
+                                    admin=Depends(require_admin)):
+    """Genère 1 facture par entreprise pour les relevés VALIDÉS du mois."""
+    try:
+        yr, mo = payload.month.split("-")
+        period_start = datetime(int(yr), int(mo), 1, tzinfo=timezone.utc)
+        period_end = (datetime(int(yr) + (int(mo) == 12), (int(mo) % 12) + 1, 1, tzinfo=timezone.utc)
+                       - timedelta(seconds=1))
+    except (ValueError, IndexError):
+        raise HTTPException(status_code=400, detail="month doit être au format YYYY-MM")
+
+    q = {"status": "validated", "week_start": {"$gte": period_start, "$lt": period_end}}
+    if payload.company_id:
+        q["company_id"] = payload.company_id
+    ts_docs = await db.timesheets.find(q, {"_id": 0}).to_list(5000)
+    if not ts_docs:
+        raise HTTPException(status_code=404,
+            detail="Aucun relevé validé sur cette période")
+
+    # Group by company
+    by_company: dict = {}
+    for d in ts_docs:
+        by_company.setdefault(d["company_id"], []).append(d)
+
+    bill = await get_billing_settings()
+    created = []
+    for company_id, ts_list in by_company.items():
+        company = await db.users.find_one({"id": company_id}, {"_id": 0}) or {"id": company_id}
+        # Skip if invoice already exists for this period+company
+        existing = await db.invoices.find_one({
+            "company_id": company_id,
+            "period_start": period_start,
+        }, {"_id": 0})
+        if existing:
+            continue
+        lines = []
+        for ts in ts_list:
+            mission = await db.missions.find_one({"id": ts["mission_id"]}, {"_id": 0}) or {}
+            rate = float(mission.get("hourly_rate", 0))
+            hours = float(ts.get("total_hours", 0))
+            lines.append({
+                "mission_id": ts["mission_id"],
+                "mission_title": mission.get("title"),
+                "week_start": ts["week_start"],
+                "total_hours": hours,
+                "hourly_rate_ht": rate,
+                "line_total_ht": round(hours * rate, 2),
+            })
+        number = await _next_invoice_number()
+        doc = _build_invoice_doc(company, lines, bill, period_start, period_end, number)
+        await db.invoices.insert_one({**doc, "_id": doc["id"]})
+        created.append(doc["number"])
+        await log_activity("admin.invoice.generated", actor_id=admin["id"],
+                            target_type="invoice", target_id=doc["id"],
+                            meta={"number": doc["number"], "company_id": company_id,
+                                   "total_ttc": doc["total_ttc"]})
+    return {"created": created, "count": len(created)}
+
+
+@admin_router.get("/invoices", response_model=List[InvoiceOut])
+async def admin_list_invoices(status_filter: Optional[str] = Query(None, alias="status"),
+                                admin=Depends(require_admin)):
+    q: dict = {}
+    if status_filter and status_filter in INVOICE_STATUSES:
+        q["status"] = status_filter
+    cursor = db.invoices.find(q, {"_id": 0}).sort("created_at", -1).limit(500)
+    return [InvoiceOut(**d) async for d in cursor]
+
+
+@admin_router.patch("/invoices/{invoice_id}/status", response_model=InvoiceOut)
+async def admin_set_invoice_status(invoice_id: str, payload: InvoiceStatusIn,
+                                     admin=Depends(require_admin)):
+    if payload.status not in INVOICE_STATUSES:
+        raise HTTPException(status_code=400, detail="Statut invalide")
+    inv = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
+    if not inv:
+        raise HTTPException(status_code=404, detail="Facture introuvable")
+    now = datetime.now(timezone.utc)
+    update = {"status": payload.status, "updated_at": now}
+    if payload.status == "issued" and not inv.get("issued_at"):
+        update["issued_at"] = now
+    if payload.status == "paid":
+        update["paid_at"] = now
+    if payload.notes is not None:
+        update["notes"] = payload.notes
+    await db.invoices.update_one({"id": invoice_id}, {"$set": update})
+    await log_activity(f"admin.invoice.{payload.status}", actor_id=admin["id"],
+                        target_type="invoice", target_id=invoice_id,
+                        meta={"number": inv.get("number")})
+    fresh = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
+    return InvoiceOut(**fresh)
+
+
+@admin_router.delete("/invoices/{invoice_id}")
+async def admin_delete_invoice(invoice_id: str, admin=Depends(require_admin)):
+    inv = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
+    if not inv:
+        raise HTTPException(status_code=404, detail="Facture introuvable")
+    if inv.get("status") in {"paid"}:
+        raise HTTPException(status_code=400, detail="Impossible de supprimer une facture payée")
+    await db.invoices.delete_one({"id": invoice_id})
+    await log_activity("admin.invoice.delete", actor_id=admin["id"],
+                        target_type="invoice", target_id=invoice_id,
+                        meta={"number": inv.get("number")})
+    return {"ok": True}
+
+
+@api_router.get("/invoices/me", response_model=List[InvoiceOut])
+async def my_invoices(user=Depends(get_current_user)):
+    if user["role"] != "company":
+        raise HTTPException(status_code=403, detail="Réservé aux entreprises")
+    cursor = db.invoices.find({"company_id": user["id"]}, {"_id": 0}).sort("created_at", -1).limit(200)
+    return [InvoiceOut(**d) async for d in cursor]
+
+
+@api_router.get("/invoices/{invoice_id}", response_model=InvoiceOut)
+async def get_invoice(invoice_id: str, user=Depends(get_current_user)):
+    inv = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
+    if not inv:
+        raise HTTPException(status_code=404, detail="Facture introuvable")
+    if user["role"] == "company" and inv["company_id"] != user["id"]:
+        raise HTTPException(status_code=403, detail="Non autorisé")
+    if user["role"] not in ("admin", "company"):
+        raise HTTPException(status_code=403, detail="Non autorisé")
+    return InvoiceOut(**inv)
+
+
+def _invoice_html(inv: dict, bill: dict, company: dict) -> str:
+    """Generate a print-ready HTML invoice (Cmd+P → Save as PDF)."""
+    period = f"{inv['period_start'].strftime('%B %Y')}" if isinstance(inv['period_start'], datetime) else ""
+    due = inv['due_date'].strftime('%d/%m/%Y') if inv.get('due_date') else "-"
+    issued = inv['issued_at'].strftime('%d/%m/%Y') if inv.get('issued_at') else inv['created_at'].strftime('%d/%m/%Y')
+
+    lines_html = ""
+    for li in inv.get("lines", []):
+        wk = li.get("week_start")
+        wk_str = wk.strftime('%d/%m/%Y') if isinstance(wk, datetime) else ""
+        lines_html += (
+            f"<tr><td>{li.get('mission_title') or '-'}</td>"
+            f"<td>Sem. {wk_str}</td>"
+            f"<td>{li.get('total_hours', 0):.2f}</td>"
+            f"<td>{li.get('hourly_rate_ht', 0):.2f} €</td>"
+            f"<td>{li.get('line_total_ht', 0):.2f} €</td></tr>"
+        )
+
+    return f"""<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Facture {inv['number']}</title>
+<style>
+  body {{ font-family: Helvetica, Arial, sans-serif; color:#222; padding: 32px; }}
+  .header {{ display:flex; justify-content:space-between; align-items:flex-start; border-bottom:4px solid #FFD500; padding-bottom:16px; margin-bottom:24px; }}
+  .brand {{ font-size:28px; font-weight:800; color:#FFD500; -webkit-text-stroke:1px #222; }}
+  .invoice-meta {{ text-align:right; }}
+  .invoice-meta .num {{ font-size:24px; font-weight:800; }}
+  h2 {{ font-size:14px; text-transform:uppercase; color:#999; margin:24px 0 6px; }}
+  .blocks {{ display:flex; gap:24px; margin-bottom:24px; }}
+  .block {{ flex:1; padding:12px; background:#fafafa; border-radius:8px; font-size:13px; }}
+  table {{ width:100%; border-collapse:collapse; margin-top:8px; font-size:13px; }}
+  th, td {{ padding:8px 6px; border-bottom:1px solid #eee; text-align:left; }}
+  th {{ background:#FFD500; }}
+  .totals {{ float:right; width:300px; margin-top:16px; }}
+  .totals tr td {{ border:none; padding:4px 0; }}
+  .totals tr.grand td {{ font-size:20px; font-weight:800; border-top:2px solid #222; padding-top:8px; }}
+  .terms {{ clear:both; margin-top:48px; font-size:11px; color:#666; line-height:1.5; }}
+  .gc-block {{ margin-top:24px; padding:12px; background:#FEF3C7; border-left:4px solid #FFD500; font-size:13px; }}
+  .gc-block a {{ color:#0066cc; }}
+</style></head>
+<body>
+<div class="header">
+  <div>
+    <div class="brand">SLASH INTÉRIM</div>
+    <div style="font-size:12px; color:#666; margin-top:4px;">
+      {bill.get('company_legal_name','Slash Intérim')}<br>
+      {bill.get('address','')}<br>
+      SIRET : {bill.get('siret','')} · TVA : {bill.get('vat_number','')}
+    </div>
+  </div>
+  <div class="invoice-meta">
+    <div class="num">Facture {inv['number']}</div>
+    <div style="font-size:12px; color:#666;">Émise le {issued}</div>
+    <div style="font-size:12px; color:#666;">Échéance : {due}</div>
+  </div>
+</div>
+
+<div class="blocks">
+  <div class="block">
+    <h2 style="margin-top:0;">Émetteur</h2>
+    <strong>{bill.get('company_legal_name','Slash Intérim')}</strong><br>
+    {bill.get('address','-')}
+  </div>
+  <div class="block">
+    <h2 style="margin-top:0;">Client</h2>
+    <strong>{inv.get('company_name','-')}</strong><br>
+    {company.get('email','-') if company else '-'}<br>
+    {company.get('city','') if company else ''}
+  </div>
+</div>
+
+<h2>Détail des prestations · Période {period}</h2>
+<table>
+<thead><tr><th>Mission</th><th>Semaine</th><th>Heures</th><th>Taux HT</th><th>Total HT</th></tr></thead>
+<tbody>{lines_html}</tbody>
+</table>
+
+<table class="totals">
+<tr><td>Sous-total HT</td><td style="text-align:right">{inv['subtotal_ht']:.2f} €</td></tr>
+<tr><td>TVA ({int(inv['vat_rate']*100)} %)</td><td style="text-align:right">{inv['vat_amount']:.2f} €</td></tr>
+<tr class="grand"><td>Total TTC</td><td style="text-align:right">{inv['total_ttc']:.2f} €</td></tr>
+</table>
+
+<div class="gc-block" style="clear:both;">
+  <strong>💳 Paiement par prélèvement SEPA (GoCardless)</strong><br>
+  Pour configurer un mandat SEPA et nous laisser prélever vos factures
+  en toute sécurité à la date prévue, utilisez le lien ci-dessous :<br>
+  <a href="{inv.get('gocardless_link') or GOCARDLESS_LINK}">{inv.get('gocardless_link') or GOCARDLESS_LINK}</a>
+</div>
+
+<div class="terms">
+  <strong>Conditions de règlement :</strong> {bill.get('payment_terms_days', 30)} jours date de facture.
+  RIB : IBAN {bill.get('iban','-')} · BIC {bill.get('bic','-')}<br>
+  {bill.get('late_fee_clause','')}
+</div>
+
+<script>
+  // Auto print on open if ?print=1
+  if (new URLSearchParams(location.search).has('print')) {{
+    window.addEventListener('load', () => setTimeout(() => window.print(), 400));
+  }}
+</script>
+</body></html>"""
+
+
+@api_router.get("/invoices/{invoice_id}/pdf")
+async def get_invoice_pdf(invoice_id: str, user=Depends(get_current_user)):
+    """Returns the invoice as printable HTML (browser saves as PDF)."""
+    from fastapi.responses import HTMLResponse
+    inv = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
+    if not inv:
+        raise HTTPException(status_code=404, detail="Facture introuvable")
+    if user["role"] == "company" and inv["company_id"] != user["id"]:
+        raise HTTPException(status_code=403, detail="Non autorisé")
+    if user["role"] not in ("admin", "company"):
+        raise HTTPException(status_code=403, detail="Non autorisé")
+    company = await db.users.find_one({"id": inv["company_id"]}, {"_id": 0}) or {}
+    bill = await get_billing_settings()
+    return HTMLResponse(content=_invoice_html(inv, bill, company))
+
+
+# ============================================================
 # ---- Activity logs ----
 @admin_router.get("/logs")
 async def admin_logs(limit: int = Query(50, ge=1, le=300)):
