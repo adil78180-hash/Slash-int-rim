@@ -165,6 +165,25 @@ export default function DocumentsScreen() {
     }
   };
 
+  const toBase64FromUri = async (uri: string): Promise<string | null> => {
+    try {
+      const r = await fetch(uri);
+      const blob = await r.blob();
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || "");
+          const i = result.indexOf(",");
+          resolve(i >= 0 ? result.slice(i + 1) : result);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return null;
+    }
+  };
+
   const takePhoto = async (type: DocumentType) => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
@@ -177,14 +196,16 @@ export default function DocumentsScreen() {
     const res = await ImagePicker.launchCameraAsync({
       base64: true,
       quality: 0.7,
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ["images"],
     });
     if (res.canceled) return;
     const a = res.assets?.[0];
     if (!a) return;
+    let b64 = a.base64;
+    if (!b64 && a.uri) b64 = (await toBase64FromUri(a.uri)) || undefined;
     await handleResultAsset(
       type,
-      a.base64,
+      b64,
       a.mimeType || "image/jpeg",
       a.fileName
     );
@@ -202,14 +223,16 @@ export default function DocumentsScreen() {
     const res = await ImagePicker.launchImageLibraryAsync({
       base64: true,
       quality: 0.7,
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ["images"],
     });
     if (res.canceled) return;
     const a = res.assets?.[0];
     if (!a) return;
+    let b64 = a.base64;
+    if (!b64 && a.uri) b64 = (await toBase64FromUri(a.uri)) || undefined;
     await handleResultAsset(
       type,
-      a.base64,
+      b64,
       a.mimeType || "image/jpeg",
       a.fileName
     );
@@ -219,35 +242,19 @@ export default function DocumentsScreen() {
     const res = await DocumentPicker.getDocumentAsync({
       type: ["application/pdf", "image/*"],
       copyToCacheDirectory: true,
-      base64: true,
-    } as any);
+      multiple: false,
+    });
     if (res.canceled) return;
     const a = res.assets?.[0];
     if (!a) return;
-    let base64: string | undefined = (a as any).base64;
-    if (!base64 && a.uri) {
-      // Web: fetch -> blob -> base64
-      try {
-        const r = await fetch(a.uri);
-        const blob = await r.blob();
-        base64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            const result = String(reader.result || "");
-            const i = result.indexOf(",");
-            resolve(i >= 0 ? result.slice(i + 1) : result);
-          };
-          reader.onerror = reject;
-          reader.readAsDataURL(blob);
-        });
-      } catch (e) {
-        Alert.alert("Erreur", "Impossible de lire le fichier.");
-        return;
-      }
+    const b64 = await toBase64FromUri(a.uri);
+    if (!b64) {
+      Alert.alert("Erreur", "Impossible de lire le fichier.");
+      return;
     }
     await handleResultAsset(
       type,
-      base64,
+      b64,
       a.mimeType || "application/octet-stream",
       a.name
     );
