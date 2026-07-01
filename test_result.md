@@ -151,6 +151,14 @@ test_plan:
   test_priority: "high_first"
 
 agent_communication:
+agent_communication:
+    - agent: "main"
+      message: |
+        Backend fully refactored: server.py went from 2375 lines (monolith) to 100 lines +
+        core.py (251L) + models.py (307L) + services/ (8 files, ~460L) + routes/ (14 files, ~1735L).
+        Testing agent ran 60/60 pytests — all PASS, zero 5xx, zero ImportError.
+        Behaviour is byte-identical to the previous monolith (kept as /app/memory/backups/server_monolith_v1.py.bak).
+        
     - agent: "main"
       message: |
         Two frontend improvements to test on the web preview (localhost:3000):
