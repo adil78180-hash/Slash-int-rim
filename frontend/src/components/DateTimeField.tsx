@@ -359,6 +359,7 @@ const styles = StyleSheet.create({
     ...Platform.select({
       ios: { shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 20, shadowOffset: { width: 0, height: 6 } },
       android: { elevation: 8 },
+      web: { boxShadow: "0 6px 24px rgba(0,0,0,0.2)" } as any,
       default: {},
     }),
   },

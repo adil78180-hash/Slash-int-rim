@@ -87,11 +87,45 @@ export default function TimesheetsScreen() {
     try {
       const data = await api<Timesheet[]>("/timesheets/me");
       setItems(data);
-      if (!isCompany) {
+      if (isCompany) {
         try {
-          const my = await api<Mission[]>("/applications/me");
-          // we'd need accepted missions - fallback to using existing mission list
+          const all = await api<Mission[]>("/missions/mine/list");
+          setMissions(all);
         } catch {}
+      } else if (!isAdmin) {
+        // Candidate: only missions they've been booked on
+        try {
+          const bookings = await api<Booking[]>("/bookings/me");
+          const uniqIds = new Set<string>();
+          const uniq: Mission[] = [];
+          for (const b of bookings) {
+            if (uniqIds.has(b.mission_id)) continue;
+            uniqIds.add(b.mission_id);
+            uniq.push({
+              id: b.mission_id,
+              title: b.mission_title,
+              location: b.location,
+              hourly_rate: b.hourly_rate,
+              start_date: b.start_date,
+              end_date: b.end_date,
+              company_id: b.company_id,
+              company_name: b.company_name ?? null,
+              sector: "",
+              description: "",
+              required_count: 1,
+              status: "open",
+              created_at: b.created_at,
+              accepted_count: 0,
+              latitude: null,
+              longitude: null,
+              requirements: [],
+              reference_contact: null,
+            } as unknown as Mission);
+          }
+          setMissions(uniq);
+        } catch {}
+      } else {
+        // Admin: all missions
         try {
           const all = await api<Mission[]>("/missions");
           setMissions(all);
@@ -101,7 +135,7 @@ export default function TimesheetsScreen() {
     } finally {
       setLoading(false);
     }
-  }, [isCompany]);
+  }, [isCompany, isAdmin]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -715,11 +749,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.brandPrimary,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
-    shadowOpacity: 0.25,
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 8,
     elevation: 6,
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.25,
+        shadowOffset: { width: 0, height: 4 },
+        shadowRadius: 8,
+      },
+      web: { boxShadow: "0 4px 8px rgba(0,0,0,0.25)" } as any,
+      default: {},
+    }),
   },
 
   // Editor
