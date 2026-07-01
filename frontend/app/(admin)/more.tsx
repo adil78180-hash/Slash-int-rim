@@ -183,6 +183,23 @@ export default function AdminMore() {
           <Ionicons name="chevron-forward" size={18} color={colors.muted} />
         </Pressable>
 
+        <Pressable
+          testID="admin-billing-settings-shortcut"
+          onPress={() => router.push("/billing-settings")}
+          style={styles.shortcutCard}
+        >
+          <View style={[styles.shortcutIcon, { backgroundColor: "#0EA5E9" }]}>
+            <Ionicons name="document-text" size={22} color="#fff" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.shortcutTitle}>Mentions légales facture</Text>
+            <Text style={styles.shortcutSub}>
+              SIRET, TVA, RIB, lien GoCardless, clause de pénalités…
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+        </Pressable>
+
         {/* Commission coefficient */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Coefficient de commission</Text>
