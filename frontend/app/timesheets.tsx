@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -247,7 +247,12 @@ export default function TimesheetsScreen() {
               <Pressable
                 testID={`ts-card-${item.id}`}
                 style={styles.card}
-                onPress={() => !isCompany && item.status !== "validated" && openEdit(item)}
+                onPress={() => {
+                  // Admin can always edit; candidate on non-validated; company can also open to view
+                  if (isAdmin || (!isCompany && item.status !== "validated")) {
+                    openEdit(item);
+                  }
+                }}
               >
                 <View style={styles.cardTop}>
                   <View style={{ flex: 1 }}>
@@ -334,6 +339,7 @@ export default function TimesheetsScreen() {
         onClose={() => setEditor(null)}
         onSaved={async () => { setEditor(null); await load(); }}
         missions={missions}
+        allTimesheets={items}
       />
     </SafeAreaView>
   );
@@ -349,29 +355,74 @@ function StatTile({ icon, label, value }: { icon: any; label: string; value: str
   );
 }
 
-function TimesheetEditor({ editor, onClose, onSaved, missions }: {
+function TimesheetEditor({ editor, onClose, onSaved, missions, allTimesheets }: {
   editor: { ts: Timesheet | null; missionId: string; weekStart: Date } | null;
   onClose: () => void;
   onSaved: () => void;
   missions: Mission[];
+  allTimesheets: Timesheet[];
 }) {
   const [hours, setHours] = useState<string[]>(["", "", "", "", "", "", ""]);
   const [missionId, setMissionId] = useState("");
   const [notes, setNotes] = useState("");
+  const [weekStart, setWeekStart] = useState<Date>(new Date());
   const [saving, setSaving] = useState(false);
 
-  // Initialize when opened
-  useMemo(() => {
+  const isSameMonday = (a: Date, b: Date) => {
+    const ma = mondayOf(a);
+    const mb = mondayOf(b);
+    return ma.getTime() === mb.getTime();
+  };
+
+  // Find existing timesheet in cache for (mission, week)
+  const existingForCurrent = useMemo(() => {
+    if (!missionId) return null;
+    return (
+      allTimesheets.find(
+        (t) => t.mission_id === missionId && isSameMonday(new Date(t.week_start), weekStart)
+      ) || null
+    );
+  }, [missionId, weekStart, allTimesheets]);
+
+  // Initialize on open
+  useEffect(() => {
     if (editor) {
       const ts = editor.ts;
-      setHours((ts?.hours_by_day || [0, 0, 0, 0, 0, 0, 0]).map((h) => h ? h.toString() : ""));
+      setHours((ts?.hours_by_day || [0, 0, 0, 0, 0, 0, 0]).map((h) => (h ? h.toString() : "")));
       setMissionId(editor.missionId);
       setNotes(ts?.notes || "");
+      setWeekStart(mondayOf(editor.weekStart));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
+
+  // When user navigates weeks/missions, load matching existing timesheet if any
+  useEffect(() => {
+    if (!editor) return;
+    if (existingForCurrent) {
+      setHours(existingForCurrent.hours_by_day.map((h) => (h ? h.toString() : "")));
+      setNotes(existingForCurrent.notes || "");
+    } else {
+      setHours(["", "", "", "", "", "", ""]);
+      setNotes("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missionId, weekStart]);
 
   if (!editor) return null;
   const total = hours.reduce((a, b) => a + (parseFloat(b.replace(",", ".")) || 0), 0);
+  const isValidated = existingForCurrent?.status === "validated";
+  const isSubmitted = existingForCurrent?.status === "submitted";
+  const readOnly = isValidated; // Cannot modify validated timesheets from candidate side
+
+  const shiftWeek = (delta: number) => {
+    const d = new Date(weekStart);
+    d.setDate(d.getDate() + 7 * delta);
+    setWeekStart(mondayOf(d));
+  };
+
+  const isCurrentWeek = isSameMonday(weekStart, new Date());
+  const isFutureWeek = mondayOf(weekStart).getTime() > mondayOf(new Date()).getTime();
 
   const save = async () => {
     const hbd = hours.map((h) => parseFloat(h.replace(",", ".")) || 0);
@@ -383,13 +434,17 @@ function TimesheetEditor({ editor, onClose, onSaved, missions }: {
       Alert.alert("Saisis au moins une heure");
       return;
     }
+    if (isFutureWeek) {
+      Alert.alert("Impossible", "Vous ne pouvez pas déclarer d'heures dans le futur.");
+      return;
+    }
     setSaving(true);
     try {
       await api("/timesheets", {
         method: "POST",
         body: {
           mission_id: missionId,
-          week_start: editor.weekStart.toISOString(),
+          week_start: weekStart.toISOString(),
           hours_by_day: hbd,
           notes: notes || null,
         },
@@ -407,13 +462,62 @@ function TimesheetEditor({ editor, onClose, onSaved, missions }: {
       <View style={styles.modalBackdrop}>
         <View style={styles.modalCard}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>{editor.ts ? "Modifier la semaine" : "Nouvelle semaine"}</Text>
-            <Pressable onPress={onClose}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.modalTitle}>
+                {existingForCurrent ? "Modifier le relevé" : "Nouveau relevé"}
+              </Text>
+              {existingForCurrent && (
+                <Text style={styles.modalSubtitle}>
+                  Statut :{" "}
+                  {isValidated
+                    ? "✅ Validé (lecture seule)"
+                    : isSubmitted
+                    ? "⏳ Soumis (en attente de validation)"
+                    : "📝 Brouillon"}
+                </Text>
+              )}
+            </View>
+            <Pressable onPress={onClose} testID="ts-close">
               <Ionicons name="close" size={22} color={colors.onSurface} />
             </Pressable>
           </View>
 
-          <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={{ padding: spacing.md, gap: spacing.sm }}>
+          <ScrollView style={{ maxHeight: 560 }} contentContainerStyle={{ padding: spacing.md, gap: spacing.sm }}>
+            {/* Week navigation */}
+            <View style={styles.weekNav}>
+              <Pressable
+                testID="ts-prev-week"
+                onPress={() => shiftWeek(-1)}
+                style={styles.weekNavBtn}
+              >
+                <Ionicons name="chevron-back" size={20} color={colors.onSurface} />
+              </Pressable>
+              <View style={styles.weekNavCenter}>
+                <Text style={styles.weekNavLabel}>Semaine du</Text>
+                <Text style={styles.weekNavValue}>{fmtWeekRange(weekStart.toISOString())}</Text>
+                {isCurrentWeek && <Text style={styles.weekNavTag}>Semaine en cours</Text>}
+                {isFutureWeek && <Text style={[styles.weekNavTag, { color: colors.error }]}>Semaine future</Text>}
+              </View>
+              <Pressable
+                testID="ts-next-week"
+                onPress={() => shiftWeek(1)}
+                style={styles.weekNavBtn}
+              >
+                <Ionicons name="chevron-forward" size={20} color={colors.onSurface} />
+              </Pressable>
+            </View>
+
+            {!isCurrentWeek && (
+              <Pressable
+                testID="ts-goto-today"
+                onPress={() => setWeekStart(mondayOf(new Date()))}
+                style={styles.todayBtn}
+              >
+                <Ionicons name="today-outline" size={14} color={colors.brandPrimary} />
+                <Text style={styles.todayBtnTxt}>Revenir à la semaine en cours</Text>
+              </Pressable>
+            )}
+
             <Text style={styles.label}>Mission</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: "row" }}>
               {missions.length === 0 ? (
@@ -422,6 +526,7 @@ function TimesheetEditor({ editor, onClose, onSaved, missions }: {
                 missions.map((m) => (
                   <Pressable
                     key={m.id}
+                    testID={`ts-mission-${m.id}`}
                     onPress={() => setMissionId(m.id)}
                     style={[styles.missionChip, missionId === m.id && styles.missionChipActive]}
                   >
@@ -433,7 +538,7 @@ function TimesheetEditor({ editor, onClose, onSaved, missions }: {
               )}
             </ScrollView>
 
-            <Text style={styles.label}>Semaine du {fmtWeekRange(editor.weekStart.toISOString())}</Text>
+            <Text style={styles.label}>Heures par jour</Text>
             <View style={styles.editDays}>
               {DAYS.map((d, i) => (
                 <View key={d} style={styles.editDayCol}>
@@ -442,14 +547,16 @@ function TimesheetEditor({ editor, onClose, onSaved, missions }: {
                     testID={`ts-input-${i}`}
                     value={hours[i]}
                     onChangeText={(v) => {
+                      if (readOnly) return;
                       const arr = [...hours];
                       arr[i] = v;
                       setHours(arr);
                     }}
+                    editable={!readOnly}
                     keyboardType="decimal-pad"
                     placeholder="0"
                     placeholderTextColor={colors.muted}
-                    style={styles.editDayInput}
+                    style={[styles.editDayInput, readOnly && { backgroundColor: colors.surfaceTertiary }]}
                   />
                 </View>
               ))}
@@ -463,26 +570,46 @@ function TimesheetEditor({ editor, onClose, onSaved, missions }: {
             <Text style={styles.label}>Notes (optionnel)</Text>
             <TextInput
               value={notes}
-              onChangeText={setNotes}
+              onChangeText={(v) => { if (!readOnly) setNotes(v); }}
+              editable={!readOnly}
               placeholder="Ex : 1h sup mardi, journée écourtée vendredi…"
               placeholderTextColor={colors.muted}
               multiline
-              style={styles.notesInput}
+              style={[styles.notesInput, readOnly && { backgroundColor: colors.surfaceTertiary }]}
             />
+
+            {isSubmitted && (
+              <View style={styles.warnBox}>
+                <Ionicons name="information-circle" size={16} color={colors.warning} />
+                <Text style={styles.warnBoxTxt}>
+                  Ce relevé a déjà été soumis. Vous pouvez encore le modifier tant qu&apos;il n&apos;est pas validé.
+                </Text>
+              </View>
+            )}
+            {isValidated && (
+              <View style={styles.warnBox}>
+                <Ionicons name="lock-closed" size={16} color={colors.success} />
+                <Text style={styles.warnBoxTxt}>
+                  Ce relevé a été validé. Pour le modifier, contactez un administrateur.
+                </Text>
+              </View>
+            )}
           </ScrollView>
 
           <View style={styles.modalFooter}>
             <Pressable style={styles.btnCancel} onPress={onClose}>
-              <Text style={styles.btnCancelTxt}>Annuler</Text>
+              <Text style={styles.btnCancelTxt}>Fermer</Text>
             </Pressable>
-            <Pressable testID="ts-save-btn" style={[styles.btnPrimary, saving && { opacity: 0.6 }]} onPress={save} disabled={saving}>
-              {saving ? <ActivityIndicator color={colors.onBrandPrimary} /> : (
-                <>
-                  <Ionicons name="save" size={16} color={colors.onBrandPrimary} />
-                  <Text style={styles.btnPrimaryTxt}>Enregistrer</Text>
-                </>
-              )}
-            </Pressable>
+            {!readOnly && (
+              <Pressable testID="ts-save-btn" style={[styles.btnPrimary, saving && { opacity: 0.6 }]} onPress={save} disabled={saving}>
+                {saving ? <ActivityIndicator color={colors.onBrandPrimary} /> : (
+                  <>
+                    <Ionicons name="save" size={16} color={colors.onBrandPrimary} />
+                    <Text style={styles.btnPrimaryTxt}>Enregistrer</Text>
+                  </>
+                )}
+              </Pressable>
+            )}
           </View>
         </View>
       </View>
@@ -616,6 +743,51 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.divider,
   },
   modalTitle: { fontWeight: "800", fontSize: 16, color: colors.onSurface },
+  modalSubtitle: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  weekNav: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    padding: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  weekNavBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surfaceTertiary,
+  },
+  weekNavCenter: { alignItems: "center", flex: 1, gap: 2 },
+  weekNavLabel: { fontSize: 10, color: colors.muted, textTransform: "uppercase", fontWeight: "700" },
+  weekNavValue: { fontSize: 14, fontWeight: "800", color: colors.onSurface },
+  weekNavTag: { fontSize: 10, color: colors.success, fontWeight: "700", marginTop: 1 },
+  todayBtn: {
+    flexDirection: "row",
+    alignSelf: "center",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.brandSecondary,
+  },
+  todayBtnTxt: { color: colors.onBrandSecondary, fontSize: 12, fontWeight: "700" },
+  warnBox: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    alignItems: "flex-start",
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceTertiary,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.warning,
+  },
+  warnBoxTxt: { flex: 1, fontSize: 12, color: colors.onSurfaceTertiary, lineHeight: 16 },
   modalFooter: {
     flexDirection: "row",
     gap: spacing.sm,

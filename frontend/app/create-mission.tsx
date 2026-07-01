@@ -15,6 +15,7 @@ import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { api } from "@/src/api/client";
 import { colors, radius, SECTORS, spacing } from "@/src/theme";
+import { DateTimeField } from "@/src/components/DateTimeField";
 
 export default function CreateMission() {
   const [title, setTitle] = useState("");
@@ -23,19 +24,16 @@ export default function CreateMission() {
   const [location, setLocation] = useState("");
   const [hourlyRate, setHourlyRate] = useState("");
   const [requiredCount, setRequiredCount] = useState("1");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const [startDate, setStartDate] = useState<Date | null>(null);
+  const [endDate, setEndDate] = useState<Date | null>(null);
   const [requirements, setRequirements] = useState("");
+  const [referenceContact, setReferenceContact] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Default values for date hints
-  const today = new Date();
-  const inThreeDays = new Date(today.getTime() + 3 * 24 * 3600 * 1000);
-  const inFiveDays = new Date(today.getTime() + 5 * 24 * 3600 * 1000);
-  const fmt = (d: Date) => d.toISOString().slice(0, 16); // YYYY-MM-DDTHH:mm
-  const startHint = fmt(inThreeDays);
-  const endHint = fmt(inFiveDays);
+  const now = new Date();
+  const minStart = new Date(now.getTime() + 60 * 60 * 1000); // +1h from now
+  const minEnd = startDate ? new Date(startDate.getTime() + 60 * 60 * 1000) : minStart;
 
   const submit = async () => {
     setError(null);
@@ -49,10 +47,8 @@ export default function CreateMission() {
       setError("Le taux horaire brut doit être d'au moins 20 €/h.");
       return;
     }
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
-      setError("Format de date invalide. Utilisez AAAA-MM-JJTHH:MM.");
+    if (endDate <= startDate) {
+      setError("La date de fin doit être après le début.");
       return;
     }
     setSubmitting(true);
@@ -66,8 +62,8 @@ export default function CreateMission() {
           location,
           hourly_rate: rate,
           required_count: count,
-          start_date: start.toISOString(),
-          end_date: end.toISOString(),
+          start_date: startDate.toISOString(),
+          end_date: endDate.toISOString(),
           requirements: requirements
             .split("\n")
             .map((r) => r.trim())
@@ -157,7 +153,7 @@ export default function CreateMission() {
                 value={hourlyRate}
                 onChangeText={setHourlyRate}
                 keyboardType="decimal-pad"
-                placeholder="14.5"
+                placeholder="20.0"
                 placeholderTextColor={colors.muted}
                 style={styles.input}
               />
@@ -176,25 +172,28 @@ export default function CreateMission() {
             </View>
           </View>
 
-          <Text style={styles.label}>Début *</Text>
-          <TextInput
+          <DateTimeField
             testID="cm-start"
+            label="Début de la mission *"
             value={startDate}
-            onChangeText={setStartDate}
-            placeholder={startHint}
-            placeholderTextColor={colors.muted}
-            style={styles.input}
+            onChange={(d) => {
+              setStartDate(d);
+              // If end date is before new start, adjust it
+              if (endDate && endDate <= d) {
+                setEndDate(new Date(d.getTime() + 4 * 60 * 60 * 1000));
+              }
+            }}
+            minDate={minStart}
+            placeholder="Choisir la date et l'heure de début"
           />
-          <Text style={styles.hint}>Format AAAA-MM-JJTHH:MM (ex: {startHint})</Text>
 
-          <Text style={styles.label}>Fin *</Text>
-          <TextInput
+          <DateTimeField
             testID="cm-end"
+            label="Fin de la mission *"
             value={endDate}
-            onChangeText={setEndDate}
-            placeholder={endHint}
-            placeholderTextColor={colors.muted}
-            style={styles.input}
+            onChange={setEndDate}
+            minDate={minEnd}
+            placeholder="Choisir la date et l'heure de fin"
           />
 
           <Text style={styles.label}>Prérequis (un par ligne)</Text>
@@ -208,7 +207,7 @@ export default function CreateMission() {
             style={[styles.input, { minHeight: 80 }]}
           />
 
-          <Text style={styles.label}>Contact référent à l'arrivée</Text>
+          <Text style={styles.label}>Contact référent à l&apos;arrivée</Text>
           <TextInput
             testID="cm-reference"
             value={referenceContact}
@@ -217,7 +216,7 @@ export default function CreateMission() {
             placeholderTextColor={colors.muted}
             style={styles.input}
           />
-          <Text style={styles.hint}>Affiché à l'intérimaire dans le détail de la mission.</Text>
+          <Text style={styles.hint}>Affiché à l&apos;intérimaire dans le détail de la mission.</Text>
 
           {error ? (
             <Text style={styles.errorTxt} testID="cm-error">

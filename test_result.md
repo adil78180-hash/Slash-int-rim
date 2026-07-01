@@ -101,3 +101,73 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+
+user_problem_statement: |
+  Slash Intérim - Improve UX of mission date input and timesheet modifications:
+  1. Replace raw text input (AAAA-MM-JJTHH:MM) for mission start/end date with a proper
+     date/time picker on both `create-mission.tsx` (company) and `admin-create-mission.tsx`
+     (admin), plus the existing "Modifier les dates / durée" section inside
+     `admin-mission/[id].tsx`.
+  2. Allow candidates to modify timesheets and navigate between weeks (prev/next) in
+     `timesheets.tsx`.
+
+frontend:
+  - task: "Cross-platform DateTimePicker in mission creation"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/components/DateTimeField.tsx, /app/frontend/app/create-mission.tsx, /app/frontend/app/admin-create-mission.tsx, /app/frontend/app/admin-mission/[id].tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Built a cross-platform DateTimeField (calendar grid + hour/minute pills, French locale, min date support). Wired into: company mission creation, admin mission creation, and admin mission detail edit-dates form. Also fixed a pre-existing bug: create-mission.tsx used referenceContact state without declaring it — now declared."
+
+  - task: "Timesheet week navigation and modification"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/timesheets.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Refactored TimesheetEditor with: (1) prev/next week arrows around 'Semaine du DD MMM - DD MMM YYYY', (2) 'Semaine en cours' / 'Semaine future' tags, (3) auto-lookup of existing timesheet (from local cache) when week or mission changes → prefills days & notes, (4) read-only mode when timesheet is validated, (5) editable when draft or submitted (backend upsert already handled this), (6) 'Revenir à la semaine en cours' shortcut, (7) blocks saving on future weeks. Changed useMemo(effect) → useEffect for state initialization."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.1"
+  test_sequence: 1
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "Cross-platform DateTimePicker in mission creation"
+    - "Timesheet week navigation and modification"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+    - agent: "main"
+      message: |
+        Two frontend improvements to test on the web preview (localhost:3000):
+        A) Mission Date/Time Picker
+           - Login as company (create one via admin or register). Open Missions tab → "Publier une mission".
+           - The old "Début" and "Fin" text inputs (format AAAA-MM-JJTHH:MM) should now be pill buttons showing "Choisir la date et l'heure de début / fin".
+           - Tapping them opens a modal with a monthly calendar (Mon-first grid), hour pills (0-23), and 4 minute pills (00,15,30,45). Confirm/Cancel buttons.
+           - Selecting a date & time closes the modal and the field shows e.g. "Vendredi 3 juillet · 09:00".
+           - Choose start=+1h, end=start+4h, submit → mission must be created via POST /api/missions.
+           - As admin: same flow via /admin-create-mission. Also `/admin-mission/{id}` → "Modifier les dates / durée" now uses DateTimeField (previously required manual AAAA-MM-JJ typing).
+        B) Timesheets (candidate)
+           - Login as candidate. Go to "Relevés d'heures" tab.
+           - Tap the FAB → editor opens for "current week". A row with < prev / week range / next > buttons appears, plus a "Revenir à la semaine en cours" button when browsing past/future weeks.
+           - Navigate to previous week, enter e.g. Mon=8, Tue=8, Wed=8, Thu=8, Fri=8 = 40h, submit.
+           - Re-open the same week — the fields should be prefilled with these hours and status should say "📝 Brouillon".
+           - Modify Mon=7 and save — the row card should update.
+           - As company: validate the submitted timesheet. Re-open in candidate → editor should show "✅ Validé (lecture seule)" and inputs must be disabled.
+           - Attempt to save with a "future week" → blocked with alert "Vous ne pouvez pas déclarer d'heures dans le futur."
+        Admin credentials: admin@slash-interim.fr / admin1234
+        Test candidate: test.candidat@slash.fr / test1234 (created previously; if it doesn't work, create a new candidate via admin UI).

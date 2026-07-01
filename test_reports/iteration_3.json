@@ -1,0 +1,29 @@
+{
+  "summary": "Frontend UX rewrite for date/time pickers + timesheet week navigation validated end-to-end on mobile viewport (390x844). All 5 features work as specified. DateTimeField renders correctly on /create-mission (cm-start/cm-end), /admin-create-mission (amc-start/amc-end) and /admin-mission/{id} (start-date-input/end-date-input) with French placeholders 'Choisir la date et l'heure de début/fin', French date rendering ('Vendredi 31 juillet · 09:00'), Monday-first calendar (L M M J V S D), hour pills 00-23, minute pills 00/15/30/45, dtf-prev-month/dtf-next-month chevrons, dtf-cancel/dtf-confirm actions. Timesheet week navigation (ts-prev-week / ts-next-week / ts-goto-today) shifts week label by ±7 days, shows 'Semaine en cours' tag on current week, shows 'Semaine future' tag for future weeks, and 'Revenir à la semaine en cours' button appears when off current week. Existing validated timesheet is correctly locked with banner '✅ Validé (lecture seule)' and day inputs use surfaceTertiary background (editable={!readOnly}). Backend not modified this iteration and login flow (admin + candidate) works.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "shadow* style deprecation", "issue": "React-native-web warns: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' Non-blocking but should be migrated to boxShadow on ShadowedView styles (e.g. sheet, fab). Reference: /app/frontend/src/components/DateTimeField.tsx:359 and /app/frontend/app/timesheets.tsx:718"}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "(Optional) Migrate remaining shadowColor/shadowOpacity/shadowRadius/shadowOffset style props to boxShadow for react-native-web ≥0.19 compliance (DateTimeField sheet, timesheets fab).",
+    "Consider adding a subtle inline validation message when candidate tries to save a future-week timesheet — the guard fires Alert.alert (RN in-app) but on web the block is silent visually (save button stays enabled). Behaviour still correct (no POST), but a small red hint below the week nav would improve UX."
+  ],
+  "critical_code_review_comments": [
+    "timesheets.tsx:92-94 has a dead try/catch loading /applications/me whose result is discarded (variable my is never used). The mission list actually comes from /missions (all missions) instead of the candidate's accepted missions — a candidate can currently pick any open mission when creating a timesheet, which is likely not desired. Not related to this iteration's scope but worth flagging.",
+    "DateTimeField.tsx is 470 lines and self-contained — OK.",
+    "Both create-mission and admin-create-mission compute minStart = now+1h but do NOT re-compute it when the picker opens later (captured at module render); acceptable given screen lifecycle."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a", "frontend": "100%"},
+  "seed_data_creation": "None. Reused existing test.candidat@slash.fr and existing missions. A pre-existing validated timesheet on test.candidat allowed validation-lockdown to be verified in the same run.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "All 5 features implemented in this iteration are functional. testIDs to remember: dtf-prev-month, dtf-next-month, dtf-hour-{0..23}, dtf-minute-{0,15,30,45}, dtf-cancel, dtf-confirm, dtf-day-YYYY-M-D, cm-start/cm-end, amc-start/amc-end, start-date-input/end-date-input, ts-prev-week, ts-next-week, ts-goto-today, ts-mission-{id}, ts-input-{0..6}, ts-save-btn. Login flow: fill [data-testid=login-email-input] + [data-testid=login-password-input] then click text 'Se connecter'. Existing candidate test.candidat@slash.fr / test1234 works.",
+  "rca_of_issue": "N/A — no bug reported."
+}

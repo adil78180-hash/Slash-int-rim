@@ -905,8 +905,8 @@ async def _ts_to_out(doc: dict, *, missions_cache=None, users_cache=None) -> Tim
 
 @api_router.post("/timesheets", response_model=TimesheetOut)
 async def upsert_timesheet(payload: TimesheetIn, user=Depends(get_current_user)):
-    if user["role"] != "candidate":
-        raise HTTPException(status_code=403, detail="Réservé aux candidats")
+    if user["role"] not in ("candidate", "admin"):
+        raise HTTPException(status_code=403, detail="Réservé aux candidats / admins")
     if len(payload.hours_by_day) != 7:
         raise HTTPException(status_code=400, detail="hours_by_day doit contenir 7 valeurs")
     for h in payload.hours_by_day:
@@ -918,19 +918,26 @@ async def upsert_timesheet(payload: TimesheetIn, user=Depends(get_current_user))
     monday = _monday_of(payload.week_start)
     total = round(sum(payload.hours_by_day), 2)
     now = datetime.now(timezone.utc)
+    is_admin = user["role"] == "admin"
 
-    # Upsert: one timesheet per (candidate, mission, week)
+    # Determine candidate_id: admin can edit any, candidate = self
+    target_candidate = user["id"]
+    if is_admin and getattr(payload, "candidate_id", None):
+        target_candidate = payload.candidate_id  # type: ignore
+
+    # For updates: try to find by ID passed via payload (extra field) OR by (candidate, mission, week)
     existing = await db.timesheets.find_one({
-        "candidate_id": user["id"],
+        "candidate_id": target_candidate,
         "mission_id": payload.mission_id,
         "week_start": monday,
     }, {"_id": 0})
-    if existing and existing.get("status") in {"validated"}:
+
+    if existing and existing.get("status") == "validated" and not is_admin:
         raise HTTPException(status_code=409,
             detail="Relevé déjà validé, contactez l'admin pour modifier")
 
     update = {
-        "candidate_id": user["id"],
+        "candidate_id": target_candidate,
         "company_id": mission["company_id"],
         "mission_id": payload.mission_id,
         "week_start": monday,
@@ -947,12 +954,12 @@ async def upsert_timesheet(payload: TimesheetIn, user=Depends(get_current_user))
         update["validated_at"] = None
         update["validated_by"] = None
     await db.timesheets.update_one(
-        {"candidate_id": user["id"], "mission_id": payload.mission_id, "week_start": monday},
+        {"candidate_id": target_candidate, "mission_id": payload.mission_id, "week_start": monday},
         {"$set": update},
         upsert=True,
     )
     fresh = await db.timesheets.find_one({
-        "candidate_id": user["id"],
+        "candidate_id": target_candidate,
         "mission_id": payload.mission_id,
         "week_start": monday,
     }, {"_id": 0})

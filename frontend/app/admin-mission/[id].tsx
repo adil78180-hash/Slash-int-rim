@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { api, Application, Booking, Mission } from "@/src/api/client";
 import { colors, radius, spacing } from "@/src/theme";
 import { formatDateRange, formatDateTime } from "@/src/utils/format";
+import { DateTimeField } from "@/src/components/DateTimeField";
 
 type Full = Mission & {
   applications: Application[];
@@ -50,8 +51,8 @@ export default function AdminMissionDetail() {
   const [savingRate, setSavingRate] = useState(false);
 
   const [editingDates, setEditingDates] = useState(false);
-  const [startInput, setStartInput] = useState("");
-  const [endInput, setEndInput] = useState("");
+  const [startPicked, setStartPicked] = useState<Date | null>(null);
+  const [endPicked, setEndPicked] = useState<Date | null>(null);
   const [savingDates, setSavingDates] = useState(false);
 
   const load = useCallback(async () => {
@@ -112,7 +113,7 @@ export default function AdminMissionDetail() {
   };
 
   const parseISODate = (input: string): Date | null => {
-    // Accepts YYYY-MM-DD or DD/MM/YYYY
+    // Kept for future backward compat, no longer used
     const t = input.trim();
     if (!t) return null;
     const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
@@ -120,23 +121,19 @@ export default function AdminMissionDetail() {
       const d = new Date(`${iso[1]}-${iso[2]}-${iso[3]}T00:00:00.000Z`);
       return isNaN(d.getTime()) ? null : d;
     }
-    const fr = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t);
-    if (fr) {
-      const d = new Date(`${fr[3]}-${fr[2]}-${fr[1]}T00:00:00.000Z`);
-      return isNaN(d.getTime()) ? null : d;
-    }
     return null;
   };
+  void parseISODate;
 
   const handleSaveDates = async () => {
     if (!mission) return;
-    const s = parseISODate(startInput);
-    const e = parseISODate(endInput);
+    const s = startPicked;
+    const e = endPicked;
     if (!s || !e) {
-      showToast("Format de date invalide (AAAA-MM-JJ)");
+      showToast("Sélectionnez les deux dates");
       return;
     }
-    if (e < s) {
+    if (e <= s) {
       showToast("La fin doit être après le début");
       return;
     }
@@ -148,8 +145,8 @@ export default function AdminMissionDetail() {
       });
       showToast("Dates mises à jour");
       setEditingDates(false);
-      setStartInput("");
-      setEndInput("");
+      setStartPicked(null);
+      setEndPicked(null);
       await load();
     } catch (err: any) {
       showToast(err.message || "Erreur");
@@ -275,10 +272,8 @@ export default function AdminMissionDetail() {
         <Pressable
           testID="open-edit-dates-btn"
           onPress={() => {
-            const s = new Date(mission.start_date).toISOString().slice(0, 10);
-            const e = new Date(mission.end_date).toISOString().slice(0, 10);
-            setStartInput(s);
-            setEndInput(e);
+            setStartPicked(new Date(mission.start_date));
+            setEndPicked(new Date(mission.end_date));
             setEditingDates(true);
           }}
           style={styles.editRateRow}
@@ -295,55 +290,45 @@ export default function AdminMissionDetail() {
 
         {editingDates && (
           <View style={styles.editRateForm} testID="dates-edit-form">
-            <Text style={styles.editRateFormLabel}>
-              Nouvelles dates (AAAA-MM-JJ)
-            </Text>
-            <View style={styles.dateInputCol}>
-              <View style={styles.dateInputRow}>
-                <Text style={styles.dateLabel}>Début</Text>
-                <TextInput
-                  testID="start-date-input"
-                  value={startInput}
-                  onChangeText={setStartInput}
-                  placeholder="2026-07-01"
-                  placeholderTextColor={colors.muted}
-                  style={styles.editRateInput}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-              </View>
-              <View style={styles.dateInputRow}>
-                <Text style={styles.dateLabel}>Fin</Text>
-                <TextInput
-                  testID="end-date-input"
-                  value={endInput}
-                  onChangeText={setEndInput}
-                  placeholder="2026-07-31"
-                  placeholderTextColor={colors.muted}
-                  style={styles.editRateInput}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-              </View>
-              <View style={styles.editRateFormRow}>
-                <Pressable
-                  testID="save-dates-btn"
-                  onPress={handleSaveDates}
-                  disabled={savingDates}
-                  style={[styles.editRateSave, savingDates && { opacity: 0.6 }, { flex: 1 }]}
-                >
-                  <Text style={styles.editRateSaveTxt}>
-                    {savingDates ? "..." : "Enregistrer les dates"}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  testID="cancel-dates-btn"
-                  onPress={() => { setEditingDates(false); setStartInput(""); setEndInput(""); }}
-                  style={styles.editRateCancel}
-                >
-                  <Ionicons name="close" size={18} color={colors.onSurface} />
-                </Pressable>
-              </View>
+            <Text style={styles.editRateFormLabel}>Nouvelles dates & horaires</Text>
+            <DateTimeField
+              testID="start-date-input"
+              label="Début"
+              value={startPicked}
+              onChange={(d) => {
+                setStartPicked(d);
+                if (endPicked && endPicked <= d) {
+                  setEndPicked(new Date(d.getTime() + 4 * 60 * 60 * 1000));
+                }
+              }}
+              placeholder="Choisir date & heure"
+            />
+            <DateTimeField
+              testID="end-date-input"
+              label="Fin"
+              value={endPicked}
+              onChange={setEndPicked}
+              minDate={startPicked || undefined}
+              placeholder="Choisir date & heure"
+            />
+            <View style={[styles.editRateFormRow, { marginTop: spacing.md }]}>
+              <Pressable
+                testID="save-dates-btn"
+                onPress={handleSaveDates}
+                disabled={savingDates}
+                style={[styles.editRateSave, savingDates && { opacity: 0.6 }, { flex: 1 }]}
+              >
+                <Text style={styles.editRateSaveTxt}>
+                  {savingDates ? "..." : "Enregistrer les dates"}
+                </Text>
+              </Pressable>
+              <Pressable
+                testID="cancel-dates-btn"
+                onPress={() => { setEditingDates(false); setStartPicked(null); setEndPicked(null); }}
+                style={styles.editRateCancel}
+              >
+                <Ionicons name="close" size={18} color={colors.onSurface} />
+              </Pressable>
             </View>
           </View>
         )}
