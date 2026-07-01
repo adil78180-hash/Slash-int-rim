@@ -1,0 +1,148 @@
+"""/api/admin/invoices/* — generate, list, status, delete."""
+from datetime import datetime, timedelta, timezone
+from typing import List, Optional
+
+from fastapi import Depends, HTTPException, Query
+
+from core import INVOICE_STATUSES, db, log_activity, require_admin
+from models import GenerateInvoicesIn, InvoiceOut, InvoiceStatusIn
+from services import _build_invoice_doc, _next_invoice_number, get_billing_settings
+
+from routes import admin_router
+
+
+@admin_router.post("/invoices/generate")
+async def admin_generate_invoices(
+    payload: GenerateInvoicesIn, admin=Depends(require_admin)
+):
+    """Genère 1 facture par entreprise pour les relevés VALIDÉS du mois."""
+    try:
+        yr, mo = payload.month.split("-")
+        period_start = datetime(int(yr), int(mo), 1, tzinfo=timezone.utc)
+        period_end = (
+            datetime(
+                int(yr) + (int(mo) == 12),
+                (int(mo) % 12) + 1,
+                1,
+                tzinfo=timezone.utc,
+            )
+            - timedelta(seconds=1)
+        )
+    except (ValueError, IndexError):
+        raise HTTPException(status_code=400, detail="month doit être au format YYYY-MM")
+
+    q: dict = {
+        "status": "validated",
+        "week_start": {"$gte": period_start, "$lt": period_end},
+    }
+    if payload.company_id:
+        q["company_id"] = payload.company_id
+    ts_docs = await db.timesheets.find(q, {"_id": 0}).to_list(5000)
+    if not ts_docs:
+        raise HTTPException(status_code=404, detail="Aucun relevé validé sur cette période")
+
+    by_company: dict = {}
+    for d in ts_docs:
+        by_company.setdefault(d["company_id"], []).append(d)
+
+    bill = await get_billing_settings()
+    created = []
+    for company_id, ts_list in by_company.items():
+        company = await db.users.find_one({"id": company_id}, {"_id": 0}) or {
+            "id": company_id
+        }
+        existing = await db.invoices.find_one(
+            {"company_id": company_id, "period_start": period_start}, {"_id": 0}
+        )
+        if existing:
+            continue
+        lines = []
+        for ts in ts_list:
+            mission = await db.missions.find_one({"id": ts["mission_id"]}, {"_id": 0}) or {}
+            rate = float(mission.get("hourly_rate", 0))
+            hours = float(ts.get("total_hours", 0))
+            lines.append({
+                "mission_id": ts["mission_id"],
+                "mission_title": mission.get("title"),
+                "week_start": ts["week_start"],
+                "total_hours": hours,
+                "hourly_rate_ht": rate,
+                "line_total_ht": round(hours * rate, 2),
+            })
+        number = await _next_invoice_number()
+        doc = _build_invoice_doc(company, lines, bill, period_start, period_end, number)
+        await db.invoices.insert_one({**doc, "_id": doc["id"]})
+        created.append(doc["number"])
+        await log_activity(
+            "admin.invoice.generated",
+            actor_id=admin["id"],
+            target_type="invoice",
+            target_id=doc["id"],
+            meta={
+                "number": doc["number"],
+                "company_id": company_id,
+                "total_ttc": doc["total_ttc"],
+            },
+        )
+    return {"created": created, "count": len(created)}
+
+
+@admin_router.get("/invoices", response_model=List[InvoiceOut])
+async def admin_list_invoices(
+    status_filter: Optional[str] = Query(None, alias="status"),
+    admin=Depends(require_admin),
+):
+    q: dict = {}
+    if status_filter and status_filter in INVOICE_STATUSES:
+        q["status"] = status_filter
+    cursor = db.invoices.find(q, {"_id": 0}).sort("created_at", -1).limit(500)
+    return [InvoiceOut(**d) async for d in cursor]
+
+
+@admin_router.patch("/invoices/{invoice_id}/status", response_model=InvoiceOut)
+async def admin_set_invoice_status(
+    invoice_id: str, payload: InvoiceStatusIn, admin=Depends(require_admin)
+):
+    if payload.status not in INVOICE_STATUSES:
+        raise HTTPException(status_code=400, detail="Statut invalide")
+    inv = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
+    if not inv:
+        raise HTTPException(status_code=404, detail="Facture introuvable")
+    now = datetime.now(timezone.utc)
+    update = {"status": payload.status, "updated_at": now}
+    if payload.status == "issued" and not inv.get("issued_at"):
+        update["issued_at"] = now
+    if payload.status == "paid":
+        update["paid_at"] = now
+    if payload.notes is not None:
+        update["notes"] = payload.notes
+    await db.invoices.update_one({"id": invoice_id}, {"$set": update})
+    await log_activity(
+        f"admin.invoice.{payload.status}",
+        actor_id=admin["id"],
+        target_type="invoice",
+        target_id=invoice_id,
+        meta={"number": inv.get("number")},
+    )
+    fresh = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
+    return InvoiceOut(**fresh)
+
+
+@admin_router.delete("/invoices/{invoice_id}")
+async def admin_delete_invoice(invoice_id: str, admin=Depends(require_admin)):
+    inv = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
+    if not inv:
+        raise HTTPException(status_code=404, detail="Facture introuvable")
+    if inv.get("status") in {"paid"}:
+        raise HTTPException(
+            status_code=400, detail="Impossible de supprimer une facture payée"
+        )
+    await db.invoices.delete_one({"id": invoice_id})
+    await log_activity(
+        "admin.invoice.delete",
+        actor_id=admin["id"],
+        target_type="invoice",
+        target_id=invoice_id,
+        meta={"number": inv.get("number")},
+    )
+    return {"ok": True}
