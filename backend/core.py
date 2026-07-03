@@ -129,6 +129,7 @@ DOCUMENT_TYPES = {
     "vital_card": "Carte vitale",
     "address_proof": "Justificatif de domicile",
     "rib": "RIB (relevé d'identité bancaire)",
+    "cv": "CV (Curriculum Vitae)",
 }
 DOC_STATUSES = {"missing", "pending", "verified", "rejected"}
 MAX_DOC_SIZE = 6 * 1024 * 1024  # ~6 MB of base64 payload

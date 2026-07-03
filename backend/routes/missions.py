@@ -55,6 +55,21 @@ async def get_mission(mission_id: str):
     return await _enrich_mission(doc)
 
 
+@api_router.get("/public/missions/{mission_id}", response_model=MissionOut)
+async def get_mission_public(mission_id: str):
+    """Public mission endpoint — no auth required, for shareable links.
+
+    Only returns missions whose status is ``open`` so we don't leak closed /
+    suspended ones publicly.
+    """
+    doc = await db.missions.find_one({"id": mission_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Mission introuvable")
+    if doc.get("status") != "open":
+        raise HTTPException(status_code=404, detail="Mission plus disponible")
+    return await _enrich_mission(doc)
+
+
 @api_router.post("/missions", response_model=MissionOut)
 async def create_mission(payload: MissionIn, user=Depends(get_current_user)):
     if user["role"] != "company":

@@ -31,6 +31,7 @@ const ICONS: Record<DocumentType, keyof typeof Ionicons.glyphMap> = {
   vital_card: "medkit-outline",
   address_proof: "home-outline",
   rib: "wallet-outline",
+  cv: "document-text-outline",
 };
 
 const HELP_TEXTS: Record<DocumentType, string> = {
@@ -41,6 +42,7 @@ const HELP_TEXTS: Record<DocumentType, string> = {
   address_proof:
     "Facture EDF / téléphone / loyer / assurance — moins de 3 mois.",
   rib: "Relevé d'identité bancaire à votre nom (IBAN + BIC visibles).",
+  cv: "Votre CV à jour (PDF de préférence). Il sera transmis aux entreprises lors de vos candidatures.",
 };
 
 function statusVisual(s: UserDocument["status"]): {

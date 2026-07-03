@@ -235,7 +235,7 @@ export default function ProfileTab() {
               </View>
               {(() => {
                 const ds = user?.documents_summary || {};
-                const verified = ["id_card", "vital_card", "address_proof", "rib"].filter(
+                const verified = ["id_card", "vital_card", "address_proof", "rib", "cv"].filter(
                   (k) => (ds as any)[k]?.status === "verified",
                 ).length;
                 return (

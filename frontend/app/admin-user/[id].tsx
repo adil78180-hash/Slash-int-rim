@@ -269,12 +269,13 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-const DOC_KEYS = ["id_card", "vital_card", "address_proof", "rib"] as const;
+const DOC_KEYS = ["id_card", "vital_card", "address_proof", "rib", "cv"] as const;
 const DOC_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   id_card: "card-outline",
   vital_card: "medkit-outline",
   address_proof: "home-outline",
   rib: "wallet-outline",
+  cv: "document-text-outline",
 };
 
 function AdminDocumentsSection({

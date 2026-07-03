@@ -82,6 +82,7 @@ export const DOCUMENT_TYPE_ORDER = [
   "vital_card",
   "address_proof",
   "rib",
+  "cv",
 ] as const;
 export type DocumentType = (typeof DOCUMENT_TYPE_ORDER)[number];
 
