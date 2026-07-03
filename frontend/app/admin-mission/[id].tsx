@@ -333,6 +333,49 @@ export default function AdminMissionDetail() {
           </View>
         )}
 
+        {/* Share public link */}
+        <Pressable
+          testID="share-mission-btn"
+          onPress={async () => {
+            const origin =
+              typeof window !== "undefined" && window.location
+                ? window.location.origin
+                : "";
+            const url = `${origin}/m/${mission.id}`;
+            try {
+              // Web Share API on supported platforms, clipboard fallback
+              if (typeof navigator !== "undefined" && (navigator as any).share) {
+                await (navigator as any).share({
+                  title: mission.title,
+                  text: `Mission ${mission.title} chez ${mission.company_name || ""} — ${mission.location}`,
+                  url,
+                });
+                showToast("Lien partagé");
+              } else if (
+                typeof navigator !== "undefined" &&
+                (navigator as any).clipboard
+              ) {
+                await (navigator as any).clipboard.writeText(url);
+                showToast("Lien copié dans le presse-papier");
+              } else {
+                showToast(url);
+              }
+            } catch {
+              showToast(url);
+            }
+          }}
+          style={[styles.editRateRow, { borderColor: colors.brandPrimary, borderWidth: 1 }]}
+        >
+          <Ionicons name="share-social-outline" size={20} color={colors.brandPrimary} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.editRateLabel}>Partager cette mission</Text>
+            <Text style={[styles.editRateValue, { color: colors.brandPrimary }]}>
+              Lien public — accessible sans compte
+            </Text>
+          </View>
+          <Ionicons name="copy-outline" size={20} color={colors.brandPrimary} />
+        </Pressable>
+
         {/* Info */}
         <View style={styles.infoGrid}>
           <InfoTile icon="location-outline" label="Lieu" value={mission.location} />
