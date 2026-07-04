@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -54,6 +56,8 @@ export default function AdminMissionDetail() {
   const [startPicked, setStartPicked] = useState<Date | null>(null);
   const [endPicked, setEndPicked] = useState<Date | null>(null);
   const [savingDates, setSavingDates] = useState(false);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [copiedFlash, setCopiedFlash] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -336,33 +340,13 @@ export default function AdminMissionDetail() {
         {/* Share public link */}
         <Pressable
           testID="share-mission-btn"
-          onPress={async () => {
+          onPress={() => {
             const origin =
               typeof window !== "undefined" && window.location
                 ? window.location.origin
                 : "";
-            const url = `${origin}/m/${mission.id}`;
-            try {
-              // Web Share API on supported platforms, clipboard fallback
-              if (typeof navigator !== "undefined" && (navigator as any).share) {
-                await (navigator as any).share({
-                  title: mission.title,
-                  text: `Mission ${mission.title} chez ${mission.company_name || ""} — ${mission.location}`,
-                  url,
-                });
-                showToast("Lien partagé");
-              } else if (
-                typeof navigator !== "undefined" &&
-                (navigator as any).clipboard
-              ) {
-                await (navigator as any).clipboard.writeText(url);
-                showToast("Lien copié dans le presse-papier");
-              } else {
-                showToast(url);
-              }
-            } catch {
-              showToast(url);
-            }
+            setShareUrl(`${origin}/m/${mission.id}`);
+            setCopiedFlash(false);
           }}
           style={[styles.editRateRow, { borderColor: colors.brandPrimary, borderWidth: 1 }]}
         >
@@ -373,7 +357,7 @@ export default function AdminMissionDetail() {
               Lien public — accessible sans compte
             </Text>
           </View>
-          <Ionicons name="copy-outline" size={20} color={colors.brandPrimary} />
+          <Ionicons name="arrow-forward" size={20} color={colors.brandPrimary} />
         </Pressable>
 
         {/* Info */}
@@ -439,6 +423,127 @@ export default function AdminMissionDetail() {
           <Text style={styles.toastTxt}>{toast}</Text>
         </View>
       )}
+
+      {/* Share URL modal */}
+      <Modal
+        visible={!!shareUrl}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setShareUrl(null)}
+      >
+        <View style={styles.shareBackdrop}>
+          <View style={styles.shareSheet}>
+            <View style={styles.shareHeader}>
+              <Text style={styles.shareTitle}>Partager la mission</Text>
+              <Pressable onPress={() => setShareUrl(null)} testID="share-close">
+                <Ionicons name="close" size={22} color={colors.onSurface} />
+              </Pressable>
+            </View>
+            <Text style={styles.shareHint}>
+              Copie ce lien puis colle-le dans un SMS, WhatsApp, e-mail…
+              L&apos;intérimaire arrivera directement sur la fiche mission,
+              sans avoir besoin de compte pour la consulter.
+            </Text>
+            <TextInput
+              testID="share-url-input"
+              value={shareUrl || ""}
+              editable={false}
+              selectTextOnFocus
+              multiline
+              style={styles.shareInput}
+            />
+            <View style={styles.shareActions}>
+              <Pressable
+                testID="share-copy-btn"
+                onPress={async () => {
+                  if (!shareUrl) return;
+                  let ok = false;
+                  // Modern async API first
+                  try {
+                    if (
+                      typeof navigator !== "undefined" &&
+                      (navigator as any).clipboard?.writeText
+                    ) {
+                      await (navigator as any).clipboard.writeText(shareUrl);
+                      ok = true;
+                    }
+                  } catch {}
+                  // Legacy fallback for iOS Safari / non-secure contexts
+                  if (!ok && Platform.OS === "web" && typeof document !== "undefined") {
+                    try {
+                      const ta = document.createElement("textarea");
+                      ta.value = shareUrl;
+                      ta.style.position = "fixed";
+                      ta.style.opacity = "0";
+                      document.body.appendChild(ta);
+                      ta.focus();
+                      ta.select();
+                      ok = document.execCommand("copy");
+                      document.body.removeChild(ta);
+                    } catch {}
+                  }
+                  if (ok) {
+                    setCopiedFlash(true);
+                    setTimeout(() => setCopiedFlash(false), 2000);
+                  } else {
+                    showToast(
+                      "Copie manuelle : sélectionne le lien ci-dessus puis Cmd/Ctrl+C"
+                    );
+                  }
+                }}
+                style={[styles.shareBtn, styles.shareBtnPrimary]}
+              >
+                <Ionicons
+                  name={copiedFlash ? "checkmark" : "copy-outline"}
+                  size={16}
+                  color={colors.onBrandPrimary}
+                />
+                <Text style={styles.shareBtnPrimaryTxt}>
+                  {copiedFlash ? "Copié ✓" : "Copier le lien"}
+                </Text>
+              </Pressable>
+              {Platform.OS === "web" && (
+                <Pressable
+                  testID="share-open-btn"
+                  onPress={() => {
+                    if (typeof window !== "undefined" && shareUrl) {
+                      window.open(shareUrl, "_blank");
+                    }
+                  }}
+                  style={[styles.shareBtn, styles.shareBtnSecondary]}
+                >
+                  <Ionicons name="open-outline" size={16} color={colors.onSurface} />
+                  <Text style={styles.shareBtnSecondaryTxt}>Ouvrir</Text>
+                </Pressable>
+              )}
+              {Platform.OS === "web" &&
+                typeof navigator !== "undefined" &&
+                (navigator as any).share && (
+                  <Pressable
+                    testID="share-native-btn"
+                    onPress={async () => {
+                      try {
+                        await (navigator as any).share({
+                          title: mission?.title,
+                          text: `Mission ${mission?.title || ""}`,
+                          url: shareUrl,
+                        });
+                      } catch {}
+                    }}
+                    style={[styles.shareBtn, styles.shareBtnSecondary]}
+                  >
+                    <Ionicons
+                      name="share-social-outline"
+                      size={16}
+                      color={colors.onSurface}
+                    />
+                    <Text style={styles.shareBtnSecondaryTxt}>Partager…</Text>
+                  </Pressable>
+                )}
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -636,4 +741,64 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   toastTxt: { color: colors.onSurfaceInverse, fontWeight: "600" },
+
+  // Share modal
+  shareBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: spacing.md,
+  },
+  shareSheet: {
+    width: "100%",
+    maxWidth: 440,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+  },
+  shareHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: spacing.sm,
+  },
+  shareTitle: { fontSize: 17, fontWeight: "800", color: colors.onSurface },
+  shareHint: { fontSize: 13, color: colors.onSurfaceTertiary, marginBottom: spacing.md, lineHeight: 18 },
+  shareInput: {
+    borderWidth: 1,
+    borderColor: colors.brandPrimary,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    fontSize: 13,
+    color: colors.onSurface,
+    backgroundColor: colors.surface,
+    minHeight: 64,
+    fontFamily: "monospace" as any,
+  },
+  shareActions: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    marginTop: spacing.md,
+    flexWrap: "wrap",
+  },
+  shareBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
+    borderRadius: radius.md,
+    flex: 1,
+    minWidth: 130,
+    justifyContent: "center",
+  },
+  shareBtnPrimary: { backgroundColor: colors.brandPrimary },
+  shareBtnPrimaryTxt: { color: colors.onBrandPrimary, fontWeight: "800", fontSize: 14 },
+  shareBtnSecondary: {
+    backgroundColor: colors.surfaceTertiary,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  shareBtnSecondaryTxt: { color: colors.onSurface, fontWeight: "700", fontSize: 14 },
 });
