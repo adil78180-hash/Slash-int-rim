@@ -56,6 +56,10 @@ export default function AdminMissionDetail() {
   const [startPicked, setStartPicked] = useState<Date | null>(null);
   const [endPicked, setEndPicked] = useState<Date | null>(null);
   const [savingDates, setSavingDates] = useState(false);
+  const [editingCount, setEditingCount] = useState(false);
+  const [countInput, setCountInput] = useState("");
+  const [savingCount, setSavingCount] = useState(false);
+  const [processingAppId, setProcessingAppId] = useState<string | null>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [copiedFlash, setCopiedFlash] = useState(false);
 
@@ -156,6 +160,62 @@ export default function AdminMissionDetail() {
       showToast(err.message || "Erreur");
     } finally {
       setSavingDates(false);
+    }
+  };
+
+  const handleSaveCount = async () => {
+    if (!mission) return;
+    const n = parseInt(countInput.replace(/\D/g, ""), 10);
+    if (!n || n < 1) {
+      showToast("Nombre de postes invalide (min 1)");
+      return;
+    }
+    if (n > 100) {
+      showToast("Maximum 100 postes");
+      return;
+    }
+    setSavingCount(true);
+    try {
+      await api(`/admin/missions/${mission.id}/count`, {
+        method: "PATCH",
+        body: { required_count: n },
+      });
+      showToast("Nombre de postes mis à jour");
+      setEditingCount(false);
+      setCountInput("");
+      await load();
+    } catch (err: any) {
+      showToast(err.message || "Erreur");
+    } finally {
+      setSavingCount(false);
+    }
+  };
+
+  const handleAcceptApplication = async (appId: string) => {
+    if (processingAppId) return;
+    setProcessingAppId(appId);
+    try {
+      await api(`/admin/applications/${appId}/accept`, { method: "POST" });
+      showToast("Candidature acceptée : réservation créée");
+      await load();
+    } catch (err: any) {
+      showToast(err.message || "Erreur");
+    } finally {
+      setProcessingAppId(null);
+    }
+  };
+
+  const handleRejectApplication = async (appId: string) => {
+    if (processingAppId) return;
+    setProcessingAppId(appId);
+    try {
+      await api(`/admin/applications/${appId}/reject`, { method: "POST" });
+      showToast("Candidature rejetée");
+      await load();
+    } catch (err: any) {
+      showToast(err.message || "Erreur");
+    } finally {
+      setProcessingAppId(null);
     }
   };
 
@@ -337,6 +397,57 @@ export default function AdminMissionDetail() {
           </View>
         )}
 
+        {/* Modifier nombre de postes */}
+        <Pressable
+          testID="open-edit-count-btn"
+          onPress={() => {
+            setCountInput(String(mission.required_count || 1));
+            setEditingCount(true);
+          }}
+          style={styles.editRateRow}
+        >
+          <Ionicons name="people-outline" size={20} color={colors.brandPrimary} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.editRateLabel}>Modifier le nombre de postes</Text>
+            <Text style={styles.editRateValue}>{mission.required_count} poste{mission.required_count > 1 ? "s" : ""}</Text>
+          </View>
+          <Ionicons name="create-outline" size={20} color={colors.brandPrimary} />
+        </Pressable>
+
+        {editingCount && (
+          <View style={styles.editRateForm} testID="count-edit-form">
+            <Text style={styles.editRateFormLabel}>Nouveau nombre de postes</Text>
+            <View style={styles.editRateFormRow}>
+              <TextInput
+                testID="count-input"
+                value={countInput}
+                onChangeText={setCountInput}
+                keyboardType="number-pad"
+                placeholder="1"
+                placeholderTextColor={colors.muted}
+                style={[styles.editRateInput, { flex: 1 }]}
+              />
+              <Pressable
+                testID="save-count-btn"
+                onPress={handleSaveCount}
+                disabled={savingCount}
+                style={[styles.editRateSave, savingCount && { opacity: 0.6 }]}
+              >
+                <Text style={styles.editRateSaveTxt}>
+                  {savingCount ? "..." : "Enregistrer"}
+                </Text>
+              </Pressable>
+              <Pressable
+                testID="cancel-count-btn"
+                onPress={() => { setEditingCount(false); setCountInput(""); }}
+                style={styles.editRateCancel}
+              >
+                <Ionicons name="close" size={18} color={colors.onSurface} />
+              </Pressable>
+            </View>
+          </View>
+        )}
+
         {/* Share public link */}
         <Pressable
           testID="share-mission-btn"
@@ -384,17 +495,57 @@ export default function AdminMissionDetail() {
         {mission.applications.length === 0 ? (
           <Text style={styles.empty}>Aucune candidature.</Text>
         ) : (
-          mission.applications.map((a) => (
-            <View key={a.id} style={styles.appCard} testID={`adm-app-${a.id}`}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.appName}>{a.candidate_name || a.candidate_email}</Text>
-                <Text style={styles.appMeta}>
-                  {a.candidate_city || "—"} · {formatDateTime(a.created_at)}
-                </Text>
+          mission.applications.map((a) => {
+            const isPending = a.status === "pending";
+            const isProcessing = processingAppId === a.id;
+            return (
+              <View key={a.id} style={styles.appCard} testID={`adm-app-${a.id}`}>
+                <Pressable
+                  style={{ flex: 1 }}
+                  onPress={() => router.push(`/admin-user/${a.candidate_id}`)}
+                >
+                  <Text style={styles.appName}>{a.candidate_name || a.candidate_email}</Text>
+                  <Text style={styles.appMeta}>
+                    {a.candidate_city || "—"} · {formatDateTime(a.created_at)}
+                  </Text>
+                </Pressable>
+                {isPending ? (
+                  <View style={styles.appActions}>
+                    <Pressable
+                      testID={`adm-app-accept-${a.id}`}
+                      onPress={() => handleAcceptApplication(a.id)}
+                      disabled={isProcessing}
+                      style={[styles.appBtn, styles.appBtnAccept, isProcessing && { opacity: 0.5 }]}
+                    >
+                      {isProcessing ? (
+                        <ActivityIndicator color={colors.onBrandPrimary} size="small" />
+                      ) : (
+                        <>
+                          <Ionicons name="checkmark" size={14} color={colors.onBrandPrimary} />
+                          <Text style={styles.appBtnAcceptTxt}>Accepter</Text>
+                        </>
+                      )}
+                    </Pressable>
+                    <Pressable
+                      testID={`adm-app-reject-${a.id}`}
+                      onPress={() => handleRejectApplication(a.id)}
+                      disabled={isProcessing}
+                      style={[styles.appBtn, styles.appBtnReject, isProcessing && { opacity: 0.5 }]}
+                    >
+                      <Ionicons name="close" size={14} color={colors.error} />
+                      <Text style={styles.appBtnRejectTxt}>Rejeter</Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <Text style={[
+                    styles.statusMini,
+                    a.status === "accepted" && { backgroundColor: colors.success + "22", color: colors.success },
+                    a.status === "rejected" && { backgroundColor: colors.error + "22", color: colors.error },
+                  ]}>{a.status}</Text>
+                )}
               </View>
-              <Text style={styles.statusMini}>{a.status}</Text>
-            </View>
-          ))
+            );
+          })
         )}
 
         {/* Bookings */}
@@ -801,4 +952,25 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   shareBtnSecondaryTxt: { color: colors.onSurface, fontWeight: "700", fontSize: 14 },
+
+  // Application accept/reject buttons
+  appActions: { flexDirection: "row", gap: 6 },
+  appBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+    minWidth: 84,
+    justifyContent: "center",
+  },
+  appBtnAccept: { backgroundColor: colors.brandPrimary },
+  appBtnAcceptTxt: { color: colors.onBrandPrimary, fontWeight: "800", fontSize: 12 },
+  appBtnReject: {
+    backgroundColor: colors.error + "18",
+    borderWidth: 1,
+    borderColor: colors.error + "50",
+  },
+  appBtnRejectTxt: { color: colors.error, fontWeight: "700", fontSize: 12 },
 });

@@ -49,7 +49,11 @@ db = client[DB_NAME]
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 bearer = HTTPBearer(auto_error=False)
 
-Role = Literal["candidate", "company", "admin"]
+Role = Literal["candidate", "company", "admin", "advisor"]
+
+
+# Roles that share the admin/back-office interface but at different privilege levels
+STAFF_ROLES = {"admin", "advisor"}
 
 
 def hash_password(p: str) -> str:
@@ -92,6 +96,20 @@ async def get_current_user(
 
 
 async def require_admin(user=Depends(get_current_user)):
+    """Allow both admin (full rights) and advisor (scoped read/write).
+
+    Sensitive endpoints that must remain admin-only use ``require_admin_only``
+    below (billing settings, sector management, invoice generation, global
+    settings, user promotion, etc.).
+    """
+    if user.get("role") not in STAFF_ROLES:
+        raise HTTPException(
+            status_code=403, detail="Réservé au personnel Slash Intérim"
+        )
+    return user
+
+
+async def require_admin_only(user=Depends(get_current_user)):
     if user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Réservé à l'administrateur")
     return user
@@ -166,13 +184,23 @@ DEFAULT_BILLING = {
 # Scope helpers
 # --------------------------------------------------------------------
 def _is_scoped(admin: dict) -> bool:
+    """Return True if this staff user is restricted to a subset of data.
+
+    Advisors are ALWAYS scoped (never see everything, even with empty scope).
+    Admins are scoped iff they have explicit sector/city filters.
+    """
+    if admin.get("role") == "advisor":
+        return True
     return bool(admin.get("scope_sectors")) or bool(admin.get("scope_cities"))
 
 
 def _scope_user_query(admin: dict) -> dict:
-    """Return a Mongo query that limits non-admin users to the admin's scope.
+    """Return a Mongo query that limits results to the staff user's scope.
 
-    Admins are always visible. Super admin (no scope) sees everyone.
+    - Super admin (no scope): sees everyone.
+    - Scoped admin: sees admins + users matching sector/city.
+    - Advisor with scope: sees users matching sector/city (never admins, never other advisors).
+    - Advisor without scope: sees only their own record (empty portfolio yet).
     """
     if not _is_scoped(admin):
         return {}
@@ -184,6 +212,21 @@ def _scope_user_query(admin: dict) -> dict:
     if cities:
         regex = "|".join(re.escape(c) for c in cities)
         or_clauses.append({"city": {"$regex": regex, "$options": "i"}})
+    if admin.get("role") == "advisor":
+        # Advisors see themselves + users in their scope only.
+        if not or_clauses:
+            return {"id": admin.get("id")}
+        return {
+            "$or": [
+                {"id": admin.get("id")},
+                {
+                    "$and": [
+                        {"role": {"$in": ["candidate", "company"]}},
+                        {"$or": or_clauses},
+                    ]
+                },
+            ]
+        }
     if not or_clauses:
         return {}
     return {
@@ -210,13 +253,25 @@ def _scope_mission_query(
     if cities:
         regex = "|".join(re.escape(c) for c in cities)
         or_clauses.append({location_field: {"$regex": regex, "$options": "i"}})
-    return {"$or": or_clauses} if or_clauses else {}
+    if or_clauses:
+        return {"$or": or_clauses}
+    # Advisor with empty scope must not see anything; regular admin with empty
+    # scope falls through as "no restriction".
+    if admin.get("role") == "advisor":
+        return {"id": "__no_mission__"}
+    return {}
 
 
 def _doc_in_user_scope(doc: dict, admin: dict) -> bool:
     if not _is_scoped(admin):
         return True
-    if doc.get("role") == "admin":
+    # Advisor: never see other staff members, but always see own record
+    if admin.get("role") == "advisor":
+        if doc.get("id") == admin.get("id"):
+            return True
+        if doc.get("role") in {"admin", "advisor"}:
+            return False
+    elif doc.get("role") == "admin":
         return True
     secs = set(admin.get("scope_sectors") or [])
     cities = [c.lower() for c in (admin.get("scope_cities") or [])]

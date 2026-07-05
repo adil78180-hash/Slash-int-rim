@@ -5,7 +5,7 @@ from typing import List, Optional
 from fastapi import Depends, HTTPException, Query
 
 from core import INVOICE_STATUSES, db, log_activity, require_admin
-from models import GenerateInvoicesIn, InvoiceOut, InvoiceStatusIn
+from models import AdminInvoiceUpdateIn, GenerateInvoicesIn, InvoiceOut, InvoiceStatusIn
 from services import _build_invoice_doc, _next_invoice_number, get_billing_settings
 
 from routes import admin_router
@@ -128,15 +128,89 @@ async def admin_set_invoice_status(
     return InvoiceOut(**fresh)
 
 
+@admin_router.patch("/invoices/{invoice_id}", response_model=InvoiceOut)
+async def admin_update_invoice(
+    invoice_id: str, payload: AdminInvoiceUpdateIn, admin=Depends(require_admin)
+):
+    """Full invoice edit — status, notes, due_date, vat_rate, lines.
+
+    Recomputes subtotal_ht / vat_amount / total_ttc whenever lines or vat_rate
+    change. Status transitions also update issued_at / paid_at.
+    """
+    inv = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
+    if not inv:
+        raise HTTPException(status_code=404, detail="Facture introuvable")
+
+    now = datetime.now(timezone.utc)
+    update: dict = {"updated_at": now}
+    meta: dict = {}
+
+    if payload.status is not None:
+        if payload.status not in INVOICE_STATUSES:
+            raise HTTPException(status_code=400, detail="Statut invalide")
+        update["status"] = payload.status
+        meta["status"] = payload.status
+        if payload.status == "issued" and not inv.get("issued_at"):
+            update["issued_at"] = now
+        if payload.status == "paid" and not inv.get("paid_at"):
+            update["paid_at"] = now
+
+    if payload.notes is not None:
+        update["notes"] = payload.notes
+        meta["notes"] = payload.notes
+
+    if payload.due_date is not None:
+        update["due_date"] = payload.due_date
+        meta["due_date"] = payload.due_date.isoformat()
+
+    lines = payload.lines if payload.lines is not None else inv.get("lines", [])
+    vat_rate = payload.vat_rate if payload.vat_rate is not None else float(inv.get("vat_rate", 0.20))
+
+    if payload.lines is not None or payload.vat_rate is not None:
+        clean_lines: list = []
+        for li in lines:
+            hours = float(li.get("total_hours", 0) or 0)
+            rate = float(li.get("hourly_rate_ht", 0) or 0)
+            total = round(hours * rate, 2)
+            clean_lines.append({
+                "mission_id": li.get("mission_id"),
+                "mission_title": li.get("mission_title"),
+                "week_start": li.get("week_start"),
+                "total_hours": hours,
+                "hourly_rate_ht": rate,
+                "line_total_ht": total,
+            })
+        subtotal = round(sum(li["line_total_ht"] for li in clean_lines), 2)
+        vat_amount = round(subtotal * vat_rate, 2)
+        total_ttc = round(subtotal + vat_amount, 2)
+        update["lines"] = clean_lines
+        update["subtotal_ht"] = subtotal
+        update["vat_rate"] = vat_rate
+        update["vat_amount"] = vat_amount
+        update["total_ttc"] = total_ttc
+        meta["subtotal_ht"] = subtotal
+        meta["total_ttc"] = total_ttc
+
+    if len(update) == 1:  # only updated_at
+        raise HTTPException(status_code=400, detail="Aucune valeur à mettre à jour")
+
+    await db.invoices.update_one({"id": invoice_id}, {"$set": update})
+    await log_activity(
+        "admin.invoice.update",
+        actor_id=admin["id"],
+        target_type="invoice",
+        target_id=invoice_id,
+        meta=meta,
+    )
+    fresh = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
+    return InvoiceOut(**fresh)
+
+
 @admin_router.delete("/invoices/{invoice_id}")
 async def admin_delete_invoice(invoice_id: str, admin=Depends(require_admin)):
     inv = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
     if not inv:
         raise HTTPException(status_code=404, detail="Facture introuvable")
-    if inv.get("status") in {"paid"}:
-        raise HTTPException(
-            status_code=400, detail="Impossible de supprimer une facture payée"
-        )
     await db.invoices.delete_one({"id": invoice_id})
     await log_activity(
         "admin.invoice.delete",

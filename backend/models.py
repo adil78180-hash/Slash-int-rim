@@ -135,6 +135,10 @@ class RateUpdate(BaseModel):
     )
 
 
+class CountUpdate(BaseModel):
+    required_count: int = Field(..., ge=1, le=100, description="Nombre de postes à pourvoir")
+
+
 class DatesUpdate(BaseModel):
     start_date: datetime
     end_date: datetime
@@ -200,6 +204,13 @@ class TimesheetIn(BaseModel):
 class TimesheetValidateIn(BaseModel):
     status: str  # "validated" | "contested"
     notes: Optional[str] = None
+
+
+class AdminTimesheetUpdateIn(BaseModel):
+    hours_by_day: Optional[List[float]] = None
+    notes: Optional[str] = None
+    status: Optional[str] = None  # any of draft|submitted|validated|contested
+    week_start: Optional[datetime] = None
 
 
 class TimesheetOut(BaseModel):
@@ -278,6 +289,14 @@ class BillingSettingsIn(BaseModel):
     payment_terms_days: Optional[int] = None
     late_fee_clause: Optional[str] = None
     gocardless_share_link: Optional[str] = None
+
+
+class AdminInvoiceUpdateIn(BaseModel):
+    status: Optional[str] = None
+    notes: Optional[str] = None
+    due_date: Optional[datetime] = None
+    vat_rate: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    lines: Optional[List[dict]] = None  # each: {mission_title, week_start, total_hours, hourly_rate_ht, line_total_ht}
 
 
 # ---- Admin user management ----

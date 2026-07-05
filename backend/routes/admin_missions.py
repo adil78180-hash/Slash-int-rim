@@ -13,7 +13,7 @@ from core import (
     log_activity,
     require_admin,
 )
-from models import AdminMissionIn, BookingOut, DatesUpdate, RateUpdate, SectorIn, StatusUpdate
+from models import AdminMissionIn, BookingOut, CountUpdate, DatesUpdate, RateUpdate, SectorIn, StatusUpdate
 from services import (
     _build_app_context,
     _build_company_map,
@@ -151,6 +151,101 @@ async def admin_set_mission_rate(
         meta={"hourly_rate": payload.hourly_rate},
     )
     return {"ok": True, "hourly_rate": payload.hourly_rate}
+
+
+@admin_router.patch("/missions/{mission_id}/count")
+async def admin_set_mission_count(
+    mission_id: str, payload: CountUpdate, admin=Depends(require_admin)
+):
+    res = await db.missions.update_one(
+        {"id": mission_id}, {"$set": {"required_count": payload.required_count}}
+    )
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Mission introuvable")
+    await log_activity(
+        "admin.mission.count",
+        actor_id=admin["id"],
+        target_type="mission",
+        target_id=mission_id,
+        meta={"required_count": payload.required_count},
+    )
+    return {"ok": True, "required_count": payload.required_count}
+
+
+@admin_router.post("/applications/{application_id}/accept")
+async def admin_accept_application(
+    application_id: str, admin=Depends(require_admin)
+):
+    """Admin-side application acceptance: creates the booking on behalf of the
+    company. Mirrors the company accept flow but is initiated by staff.
+    """
+    import uuid as _uuid
+    appli = await db.applications.find_one({"id": application_id})
+    if not appli:
+        raise HTTPException(status_code=404, detail="Candidature introuvable")
+    if appli.get("status") == "accepted":
+        raise HTTPException(status_code=400, detail="Candidature déjà acceptée")
+    mission = await db.missions.find_one({"id": appli["mission_id"]})
+    if not mission:
+        raise HTTPException(status_code=404, detail="Mission introuvable")
+
+    await db.applications.update_one(
+        {"id": application_id}, {"$set": {"status": "accepted"}}
+    )
+    bid = str(_uuid.uuid4())
+    now = datetime.now(timezone.utc)
+    candidate = await db.users.find_one({"id": appli["candidate_id"]}) or {}
+    company = await db.users.find_one({"id": mission["company_id"]}) or {}
+    booking = {
+        "id": bid,
+        "mission_id": mission["id"],
+        "mission_title": mission["title"],
+        "candidate_id": appli["candidate_id"],
+        "candidate_name": candidate.get("full_name") or candidate.get("email"),
+        "company_id": mission["company_id"],
+        "company_name": company.get("company_name") or company.get("email"),
+        "location": mission["location"],
+        "start_date": mission["start_date"],
+        "end_date": mission["end_date"],
+        "hourly_rate": mission["hourly_rate"],
+        "status": "confirmed",
+        "created_at": now,
+    }
+    await db.bookings.insert_one(booking)
+    await log_activity(
+        "admin.application.accept",
+        actor_id=admin["id"],
+        target_type="application",
+        target_id=application_id,
+        meta={
+            "mission_id": mission["id"],
+            "candidate_id": appli["candidate_id"],
+            "booking_id": bid,
+        },
+    )
+    return BookingOut(**{k: v for k, v in booking.items() if k != "_id"}).dict()
+
+
+@admin_router.post("/applications/{application_id}/reject")
+async def admin_reject_application(
+    application_id: str, admin=Depends(require_admin)
+):
+    appli = await db.applications.find_one({"id": application_id})
+    if not appli:
+        raise HTTPException(status_code=404, detail="Candidature introuvable")
+    if appli.get("status") == "rejected":
+        return {"ok": True}
+    await db.applications.update_one(
+        {"id": application_id}, {"$set": {"status": "rejected"}}
+    )
+    await log_activity(
+        "admin.application.reject",
+        actor_id=admin["id"],
+        target_type="application",
+        target_id=application_id,
+        meta={"mission_id": appli.get("mission_id")},
+    )
+    return {"ok": True}
 
 
 @admin_router.patch("/missions/{mission_id}/dates")

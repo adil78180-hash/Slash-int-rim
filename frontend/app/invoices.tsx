@@ -113,6 +113,36 @@ export default function InvoicesScreen() {
     }
   };
 
+  const confirmAndDeleteInvoice = (inv: Invoice) => {
+    if (!isAdmin) return;
+    const label = `Facture ${inv.number} — ${inv.company_name || ""} · ${inv.total_ttc.toFixed(2)} € TTC`;
+    const doDelete = async () => {
+      try {
+        await api(`/admin/invoices/${inv.id}`, { method: "DELETE" });
+        await load();
+      } catch (e: any) {
+        Alert.alert("Erreur", e.message || "");
+      }
+    };
+    if (Platform.OS === "web") {
+      if (
+        typeof window !== "undefined" &&
+        window.confirm(`Supprimer définitivement cette facture ?\n\n${label}\n\nCette action est irréversible.`)
+      ) {
+        void doDelete();
+      }
+      return;
+    }
+    Alert.alert(
+      "Supprimer cette facture ?",
+      `${label}\n\nCette action est irréversible.`,
+      [
+        { text: "Annuler", style: "cancel" },
+        { text: "Supprimer", style: "destructive", onPress: () => { void doDelete(); } },
+      ]
+    );
+  };
+
   const openPdf = async (inv: Invoice) => {
     const base = process.env.EXPO_PUBLIC_BACKEND_URL || "";
     const token = await loadToken();
@@ -273,6 +303,16 @@ export default function InvoicesScreen() {
                     >
                       <Ionicons name="checkmark" size={14} color="#fff" />
                       <Text style={[styles.btnPrimaryTxt, { color: "#fff" }]}>Marquer payée</Text>
+                    </Pressable>
+                  )}
+                  {isAdmin && (
+                    <Pressable
+                      testID={`inv-delete-${item.id}`}
+                      style={[styles.btnPrimary, { backgroundColor: colors.error + "18", borderWidth: 1, borderColor: colors.error + "60" }]}
+                      onPress={() => confirmAndDeleteInvoice(item)}
+                    >
+                      <Ionicons name="trash-outline" size={14} color={colors.error} />
+                      <Text style={[styles.btnPrimaryTxt, { color: colors.error }]}>Supprimer</Text>
                     </Pressable>
                   )}
                 </View>

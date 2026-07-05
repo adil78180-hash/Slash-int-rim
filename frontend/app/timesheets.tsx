@@ -165,6 +165,36 @@ export default function TimesheetsScreen() {
     }
   };
 
+  const confirmAndDeleteTimesheet = (item: Timesheet) => {
+    if (!isAdmin) return;
+    const label = `${item.mission_title || "Mission"} — semaine du ${new Date(item.week_start).toLocaleDateString("fr-FR")}`;
+    const doDelete = async () => {
+      try {
+        await api(`/admin/timesheets/${item.id}`, { method: "DELETE" });
+        await load();
+      } catch (e: any) {
+        Alert.alert("Erreur", e.message || "");
+      }
+    };
+    if (Platform.OS === "web") {
+      if (
+        typeof window !== "undefined" &&
+        window.confirm(`Supprimer définitivement ce relevé ?\n\n${label}\n\nCette action est irréversible.`)
+      ) {
+        void doDelete();
+      }
+      return;
+    }
+    Alert.alert(
+      "Supprimer ce relevé ?",
+      `${label}\n\nCette action est irréversible.`,
+      [
+        { text: "Annuler", style: "cancel" },
+        { text: "Supprimer", style: "destructive", onPress: () => { void doDelete(); } },
+      ]
+    );
+  };
+
   // Aggregate stats
   const stats = useMemo(() => {
     const validated = items.filter((t) => t.status === "validated");
@@ -353,6 +383,19 @@ export default function TimesheetsScreen() {
                           <Text style={[styles.btnPrimaryTxt, { color: "#B91C1C" }]}>Contester</Text>
                         </Pressable>
                       </>
+                    )}
+                    {isAdmin && (
+                      <Pressable
+                        testID={`ts-delete-${item.id}`}
+                        style={[styles.btnPrimary, { backgroundColor: colors.error + "18", borderWidth: 1, borderColor: colors.error + "60" }]}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          confirmAndDeleteTimesheet(item);
+                        }}
+                      >
+                        <Ionicons name="trash-outline" size={14} color={colors.error} />
+                        <Text style={[styles.btnPrimaryTxt, { color: colors.error }]}>Supprimer</Text>
+                      </Pressable>
                     )}
                   </View>
                 </View>
