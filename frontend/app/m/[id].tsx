@@ -28,6 +28,7 @@ const BACKEND_URL = RAW_BACKEND.replace(/\/$/, "");
 export default function PublicMissionPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [mission, setMission] = useState<Mission | null>(null);
+  const [commission, setCommission] = useState<number>(1.8);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -36,10 +37,13 @@ export default function PublicMissionPage() {
     setLoading(true);
     setError(null);
     try {
-      const url = BACKEND_URL
+      const missionUrl = BACKEND_URL
         ? `${BACKEND_URL}/api/public/missions/${id}`
         : `/api/public/missions/${id}`;
-      const res = await fetch(url);
+      const settingsUrl = BACKEND_URL
+        ? `${BACKEND_URL}/api/settings`
+        : `/api/settings`;
+      const [res, sres] = await Promise.all([fetch(missionUrl), fetch(settingsUrl)]);
       if (res.status === 404) {
         setError("Cette mission n'est plus disponible.");
         setMission(null);
@@ -47,6 +51,12 @@ export default function PublicMissionPage() {
         setError("Impossible de charger la mission pour le moment.");
       } else {
         setMission((await res.json()) as Mission);
+      }
+      if (sres.ok) {
+        const s = await sres.json();
+        if (s.commission_coefficient && s.commission_coefficient >= 1) {
+          setCommission(Number(s.commission_coefficient));
+        }
       }
     } catch {
       setError("Vérifiez votre connexion internet.");
@@ -124,9 +134,16 @@ export default function PublicMissionPage() {
             </View>
             <View style={styles.metaItem}>
               <Ionicons name="cash-outline" size={16} color={colors.brandPrimary} />
-              <Text style={styles.metaTxt}>{formatRate(mission.hourly_rate)} brut</Text>
+              <Text style={styles.metaTxt}>
+                {formatRate(mission.hourly_rate / commission)} brut
+              </Text>
             </View>
           </View>
+
+          <Text style={styles.rateHint}>
+            💡 Taux horaire brut estimé (avant charges salariales). Net ≈{" "}
+            {formatRate((mission.hourly_rate / commission) * 0.78)}/h après charges.
+          </Text>
 
           <View style={styles.dateCard}>
             <Ionicons name="calendar-outline" size={20} color={colors.brandPrimary} />
@@ -224,6 +241,12 @@ const styles = StyleSheet.create({
   metaRow: { flexDirection: "row", gap: spacing.md, flexWrap: "wrap" },
   metaItem: { flexDirection: "row", gap: 4, alignItems: "center" },
   metaTxt: { color: colors.onSurface, fontSize: 14, fontWeight: "600" },
+  rateHint: {
+    fontSize: 12,
+    color: colors.onSurfaceTertiary,
+    fontStyle: "italic",
+    marginTop: -spacing.xs,
+  },
   dateCard: {
     flexDirection: "row",
     gap: spacing.sm,
