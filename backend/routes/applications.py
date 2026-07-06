@@ -110,6 +110,12 @@ async def accept_application(application_id: str, user=Depends(get_current_user)
         "created_at": now,
     }
     await db.bookings.insert_one(booking)
+    # Auto-generate mission + mise-à-disposition contracts
+    try:
+        from services.contracts import generate_contracts_for_booking
+        await generate_contracts_for_booking(booking)
+    except Exception:
+        pass
     await log_activity(
         "booking.create",
         actor_id=user["id"],

@@ -19,6 +19,7 @@ from routes import (  # noqa: E402,F401
     applications,
     timesheets,
     invoices,
+    contracts,
     admin_dashboard,
     admin_users,
     admin_documents,
@@ -26,6 +27,7 @@ from routes import (  # noqa: E402,F401
     admin_timesheets,
     admin_settings,
     admin_invoices,
+    admin_contracts,
     admin_export,
 )
 

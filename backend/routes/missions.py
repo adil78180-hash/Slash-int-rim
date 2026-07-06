@@ -89,6 +89,7 @@ async def create_mission(payload: MissionIn, user=Depends(get_current_user)):
         "required_count": payload.required_count,
         "requirements": payload.requirements,
         "reference_contact": payload.reference_contact,
+        "motif": payload.motif,
         "status": "open",
         "created_at": now,
     }

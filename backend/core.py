@@ -154,6 +154,28 @@ MAX_DOC_SIZE = 6 * 1024 * 1024  # ~6 MB of base64 payload
 
 TIMESHEET_STATUSES = {"draft", "submitted", "validated", "contested"}
 INVOICE_STATUSES = {"draft", "issued", "paid", "cancelled"}
+CONTRACT_STATUSES = {
+    "draft",  # generated but no signature yet
+    "pending_candidate",  # awaiting candidate signature
+    "pending_company",  # candidate signed, awaiting company
+    "signed",  # both parties signed
+    "cancelled",
+}
+CONTRACT_TYPES = {"mission", "mise_a_disposition"}
+
+# Motifs légaux de recours à l'intérim (Code du travail L1251-6)
+LEGAL_MOTIFS = {
+    "remplacement_absent": "Remplacement d'un salarié absent",
+    "attente_cdi": "Remplacement d'un salarié dans l'attente de l'entrée en service d'un salarié en CDI",
+    "depart_definitif": "Remplacement d'un salarié dont le contrat de travail est suspendu",
+    "surcroit_activite": "Accroissement temporaire d'activité",
+    "saisonnier": "Emploi à caractère saisonnier",
+    "usage": "Contrat d'usage (secteurs définis par décret)",
+    "emploi_temporaire": "Emploi pour lequel il est d'usage constant de ne pas recourir au CDI",
+    "commande_export": "Commande exceptionnelle à l'exportation",
+    "travaux_urgents": "Travaux urgents de sécurité",
+    "remplacement_chef": "Remplacement d'un chef d'entreprise ou d'un chef d'exploitation agricole",
+}
 
 GOCARDLESS_LINK = (
     "https://manage.gocardless.com/setup-payments/share?payment_type=mandate"

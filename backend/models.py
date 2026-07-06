@@ -89,6 +89,7 @@ class MissionIn(BaseModel):
     required_count: int = 1
     requirements: List[str] = []
     reference_contact: Optional[str] = None
+    motif: Optional[str] = Field(default=None, description="Motif légal de recours à l'intérim (clé L1251-6)")
 
 
 class MissionOut(BaseModel):
@@ -105,6 +106,8 @@ class MissionOut(BaseModel):
     required_count: int
     requirements: List[str] = []
     reference_contact: Optional[str] = None
+    motif: Optional[str] = None
+    motif_label: Optional[str] = None
     status: str
     created_at: datetime
 
@@ -123,6 +126,7 @@ class AdminMissionIn(BaseModel):
     required_count: int = 1
     requirements: List[str] = []
     reference_contact: Optional[str] = None
+    motif: Optional[str] = None
 
 
 class StatusUpdate(BaseModel):
@@ -324,3 +328,40 @@ class SettingsUpdate(BaseModel):
     commission_coefficient: Optional[float] = Field(default=None, ge=1.0, le=5.0)
     daily_hours: Optional[float] = Field(default=None, ge=1.0, le=12.0)
     weekly_hours: Optional[float] = Field(default=None, ge=1.0, le=60.0)
+
+
+# ---- Contracts ----
+class ContractOut(BaseModel):
+    id: str
+    number: str
+    type: str  # "mission" | "mise_a_disposition"
+    status: str
+    booking_id: str
+    mission_id: str
+    mission_title: str
+    candidate_id: str
+    candidate_name: Optional[str] = None
+    company_id: str
+    company_name: Optional[str] = None
+    start_date: datetime
+    end_date: datetime
+    hourly_rate: float
+    motif: Optional[str] = None
+    motif_label: Optional[str] = None
+    location: str
+    generated_at: datetime
+    candidate_signed_at: Optional[datetime] = None
+    candidate_signer_id: Optional[str] = None
+    company_signed_at: Optional[datetime] = None
+    company_signer_id: Optional[str] = None
+    updated_at: datetime
+
+
+class ContractSignIn(BaseModel):
+    accept: bool = Field(..., description="L'utilisateur confirme avoir lu et accepté")
+
+
+class ContractUpdateIn(BaseModel):
+    motif: Optional[str] = None
+    status: Optional[str] = None
+    notes: Optional[str] = None

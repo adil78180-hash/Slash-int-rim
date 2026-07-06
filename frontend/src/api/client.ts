@@ -86,6 +86,19 @@ export const DOCUMENT_TYPE_ORDER = [
 ] as const;
 export type DocumentType = (typeof DOCUMENT_TYPE_ORDER)[number];
 
+export const LEGAL_MOTIFS: { key: string; label: string }[] = [
+  { key: "remplacement_absent", label: "Remplacement d'un salarié absent" },
+  { key: "attente_cdi", label: "Remplacement dans l'attente de l'entrée en service d'un salarié en CDI" },
+  { key: "depart_definitif", label: "Remplacement d'un salarié dont le contrat est suspendu" },
+  { key: "surcroit_activite", label: "Accroissement temporaire d'activité" },
+  { key: "saisonnier", label: "Emploi à caractère saisonnier" },
+  { key: "usage", label: "Contrat d'usage (secteurs définis par décret)" },
+  { key: "emploi_temporaire", label: "Emploi pour lequel il est d'usage constant de ne pas recourir au CDI" },
+  { key: "commande_export", label: "Commande exceptionnelle à l'exportation" },
+  { key: "travaux_urgents", label: "Travaux urgents de sécurité" },
+  { key: "remplacement_chef", label: "Remplacement d'un chef d'entreprise" },
+];
+
 export type User = {
   id: string;
   email: string;

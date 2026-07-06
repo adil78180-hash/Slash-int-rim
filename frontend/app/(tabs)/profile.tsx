@@ -250,6 +250,25 @@ export default function ProfileTab() {
 
           {!editing && (
             <Pressable
+              testID="open-contracts-btn"
+              onPress={() => router.push("/contracts")}
+              style={styles.docsShortcut}
+            >
+              <View style={[styles.docsIcon, { backgroundColor: "#111" }]}>
+                <Ionicons name="document-text" size={20} color={colors.brandPrimary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.docsTitle}>Mes contrats</Text>
+                <Text style={styles.docsSub}>
+                  Contrats à signer, historique signés
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </Pressable>
+          )}
+
+          {!editing && (
+            <Pressable
               testID="open-timesheets-btn"
               onPress={() => router.push("/timesheets")}
               style={styles.docsShortcut}

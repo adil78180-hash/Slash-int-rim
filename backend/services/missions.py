@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from core import db
+from core import LEGAL_MOTIFS, db
 from models import MissionOut
 
 
@@ -17,6 +17,7 @@ async def _enrich_mission(
             {"id": doc["company_id"]}, {"_id": 0, "company_name": 1}
         )
         company_name = (company or {}).get("company_name")
+    motif = doc.get("motif")
     return MissionOut(
         id=doc["id"],
         company_id=doc["company_id"],
@@ -31,6 +32,8 @@ async def _enrich_mission(
         required_count=doc.get("required_count", 1),
         requirements=doc.get("requirements", []) or [],
         reference_contact=doc.get("reference_contact"),
+        motif=motif,
+        motif_label=LEGAL_MOTIFS.get(motif) if motif else None,
         status=doc.get("status", "open"),
         created_at=doc["created_at"],
     )

@@ -73,6 +73,7 @@ async def admin_create_mission(payload: AdminMissionIn, admin=Depends(require_ad
         "required_count": payload.required_count,
         "requirements": payload.requirements,
         "reference_contact": payload.reference_contact,
+        "motif": payload.motif,
         "status": "open",
         "created_at": now,
     }
@@ -212,6 +213,11 @@ async def admin_accept_application(
         "created_at": now,
     }
     await db.bookings.insert_one(booking)
+    try:
+        from services.contracts import generate_contracts_for_booking
+        await generate_contracts_for_booking(booking)
+    except Exception:
+        pass
     await log_activity(
         "admin.application.accept",
         actor_id=admin["id"],
