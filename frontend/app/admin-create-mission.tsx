@@ -13,7 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { api, User } from "@/src/api/client";
+import { api, LEGAL_MOTIFS, User } from "@/src/api/client";
 import { colors, radius, SECTORS, spacing } from "@/src/theme";
 import { DateTimeField } from "@/src/components/DateTimeField";
 
@@ -33,6 +33,7 @@ export default function AdminCreateMission() {
   const [endDate, setEndDate] = useState<Date | null>(null);
   const [requirements, setRequirements] = useState("");
   const [referenceContact, setReferenceContact] = useState("");
+  const [motif, setMotif] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -103,6 +104,7 @@ export default function AdminCreateMission() {
             .map((r) => r.trim())
             .filter(Boolean),
           reference_contact: referenceContact.trim() || undefined,
+          motif: motif || undefined,
         },
       });
       router.back();
@@ -324,6 +326,36 @@ export default function AdminCreateMission() {
             placeholderTextColor={colors.muted}
             style={[styles.input, { minHeight: 80 }]}
           />
+
+          <Text style={styles.label}>Motif légal de recours</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipContent}
+          >
+            {LEGAL_MOTIFS.map((m) => {
+              const selected = m.key === motif;
+              return (
+                <Pressable
+                  key={m.key}
+                  testID={`amc-motif-${m.key}`}
+                  onPress={() => setMotif(selected ? "" : m.key)}
+                  style={[styles.chip, selected && styles.chipSelected]}
+                >
+                  <Text
+                    style={[styles.chipTxt, selected && styles.chipTxtSelected]}
+                    numberOfLines={1}
+                  >
+                    {m.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <Text style={styles.hint}>
+            Obligatoire pour la conformité L1251-6. Repris automatiquement sur les
+            contrats générés.
+          </Text>
 
           <Text style={styles.label}>Contact référent à l&apos;arrivée</Text>
           <TextInput
