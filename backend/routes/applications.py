@@ -6,7 +6,7 @@ import uuid
 from fastapi import Depends, HTTPException
 
 from core import db, get_current_user, log_activity
-from models import ApplicationIn, ApplicationOut, BookingOut
+from models import ApplicationIn, ApplicationOut, BookingCancelIn, BookingOut
 from services import _build_app_context, _enrich_application
 
 from routes import api_router
@@ -157,3 +157,47 @@ async def my_bookings(user=Depends(get_current_user)):
     )
     docs = await db.bookings.find(filt, {"_id": 0}).sort("start_date", 1).to_list(200)
     return [BookingOut(**d) for d in docs]
+
+
+@api_router.post("/bookings/{booking_id}/cancel", response_model=BookingOut)
+async def cancel_booking(
+    booking_id: str,
+    payload: BookingCancelIn,
+    user=Depends(get_current_user),
+):
+    """Allow the company or candidate involved to cancel their own booking."""
+    doc = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Réservation introuvable")
+
+    role = user["role"]
+    if role == "candidate" and doc.get("candidate_id") != user["id"]:
+        raise HTTPException(status_code=403, detail="Non autorisé")
+    if role == "company" and doc.get("company_id") != user["id"]:
+        raise HTTPException(status_code=403, detail="Non autorisé")
+    if role not in {"candidate", "company"}:
+        raise HTTPException(status_code=403, detail="Réservé aux candidats et entreprises")
+
+    if doc.get("status") == "cancelled":
+        raise HTTPException(status_code=400, detail="Réservation déjà annulée")
+    if doc.get("status") == "completed":
+        raise HTTPException(status_code=400, detail="Impossible d'annuler une réservation terminée")
+
+    now = datetime.now(timezone.utc)
+    update = {
+        "status": "cancelled",
+        "cancelled_at": now,
+        "cancelled_by": user["id"],
+        "cancelled_by_role": role,
+        "cancel_reason": (payload.reason or "").strip() or None,
+    }
+    await db.bookings.update_one({"id": booking_id}, {"$set": update})
+    await log_activity(
+        f"booking.cancel.{role}",
+        actor_id=user["id"],
+        target_type="booking",
+        target_id=booking_id,
+        meta={"reason": update["cancel_reason"], "mission_id": doc.get("mission_id")},
+    )
+    fresh = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
+    return BookingOut(**fresh)

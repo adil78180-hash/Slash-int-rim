@@ -20,6 +20,8 @@ from routes import (  # noqa: E402,F401
     timesheets,
     invoices,
     contracts,
+    advances,
+    availabilities,
     admin_dashboard,
     admin_users,
     admin_documents,

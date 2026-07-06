@@ -193,6 +193,14 @@ class BookingOut(BaseModel):
     hourly_rate: float
     status: str
     created_at: datetime
+    cancelled_at: Optional[datetime] = None
+    cancelled_by: Optional[str] = None  # user id (admin, company, candidate)
+    cancelled_by_role: Optional[str] = None  # "admin" | "company" | "candidate"
+    cancel_reason: Optional[str] = None
+
+
+class BookingCancelIn(BaseModel):
+    reason: Optional[str] = None
 
 
 # ---- Timesheets ----
@@ -365,3 +373,49 @@ class ContractUpdateIn(BaseModel):
     motif: Optional[str] = None
     status: Optional[str] = None
     notes: Optional[str] = None
+
+
+# ---- Advance requests (demandes d'acompte) ----
+class AdvanceRequestIn(BaseModel):
+    amount: float = Field(..., gt=0, le=10000, description="Montant en euros")
+    reason: Optional[str] = None
+    mission_id: Optional[str] = None
+
+
+class AdvanceDecisionIn(BaseModel):
+    status: str  # "approved" | "refused" | "paid"
+    notes: Optional[str] = None
+
+
+class AdvanceOut(BaseModel):
+    id: str
+    candidate_id: str
+    candidate_name: Optional[str] = None
+    amount: float
+    reason: Optional[str] = None
+    mission_id: Optional[str] = None
+    mission_title: Optional[str] = None
+    status: str  # "pending" | "approved" | "refused" | "paid"
+    notes: Optional[str] = None
+    created_at: datetime
+    decided_at: Optional[datetime] = None
+    decided_by: Optional[str] = None
+
+
+# ---- Availabilities (dispos) ----
+class AvailabilityIn(BaseModel):
+    start_date: datetime
+    end_date: datetime
+    kind: str = Field(default="available")  # "available" | "unavailable"
+    note: Optional[str] = None
+
+
+class AvailabilityOut(BaseModel):
+    id: str
+    candidate_id: str
+    candidate_name: Optional[str] = None
+    start_date: datetime
+    end_date: datetime
+    kind: str
+    note: Optional[str] = None
+    created_at: datetime

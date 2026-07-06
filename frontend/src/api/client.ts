@@ -163,4 +163,33 @@ export type Booking = {
   hourly_rate: number;
   status: string;
   created_at: string;
+  cancelled_at?: string | null;
+  cancelled_by?: string | null;
+  cancelled_by_role?: string | null;
+  cancel_reason?: string | null;
+};
+
+export type Contract = {
+  id: string;
+  booking_id: string;
+  mission_id: string;
+  mission_title?: string | null;
+  candidate_id: string;
+  candidate_name?: string | null;
+  company_id: string;
+  company_name?: string | null;
+  number: string;
+  type: string; // "mission" | "mise_a_disposition"
+  status: string; // "generated" | "sent" | "signed" | "cancelled"
+  motif?: string | null;
+  motif_label?: string | null;
+  location?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  hourly_rate?: number | null;
+  generated_at: string;
+  candidate_signed_at?: string | null;
+  company_signed_at?: string | null;
+  updated_at?: string | null;
+  notes?: string | null;
 };

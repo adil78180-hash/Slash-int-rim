@@ -167,6 +167,40 @@ export default function AdminMore() {
         </Pressable>
 
         <Pressable
+          testID="admin-bookings-shortcut"
+          onPress={() => router.push("/admin-bookings")}
+          style={styles.shortcutCard}
+        >
+          <View style={[styles.shortcutIcon, { backgroundColor: "#F97316" }]}>
+            <Ionicons name="calendar" size={22} color="#fff" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.shortcutTitle}>Réservations</Text>
+            <Text style={styles.shortcutSub}>
+              Voir toutes les réservations et annuler si besoin
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+        </Pressable>
+
+        <Pressable
+          testID="admin-contracts-shortcut"
+          onPress={() => router.push("/admin-contracts")}
+          style={styles.shortcutCard}
+        >
+          <View style={[styles.shortcutIcon, { backgroundColor: "#111" }]}>
+            <Ionicons name="document-text" size={22} color={colors.brandPrimary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.shortcutTitle}>Contrats</Text>
+            <Text style={styles.shortcutSub}>
+              Suivi des contrats mission & mise à disposition (PDF, signatures)
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+        </Pressable>
+
+        <Pressable
           testID="admin-invoices-shortcut"
           onPress={() => router.push("/invoices")}
           style={styles.shortcutCard}

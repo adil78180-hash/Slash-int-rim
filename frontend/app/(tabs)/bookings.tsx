@@ -2,9 +2,12 @@ import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Modal,
+  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -13,7 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { api, Application, Booking } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, radius, spacing } from "@/src/theme";
-import { formatDateRange } from "@/src/utils/format";
+import { formatDateRange, formatDateTime } from "@/src/utils/format";
 
 export default function BookingsTab() {
   const { user } = useAuth();
@@ -23,6 +26,34 @@ export default function BookingsTab() {
   const [earnings, setEarnings] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2200);
+  };
+
+  const handleCancelBooking = async () => {
+    if (!cancelTarget) return;
+    setCancelling(true);
+    try {
+      await api(`/bookings/${cancelTarget.id}/cancel`, {
+        method: "POST",
+        body: { reason: cancelReason.trim() || null },
+      });
+      setCancelTarget(null);
+      setCancelReason("");
+      await load();
+      showToast("Réservation annulée");
+    } catch (e: any) {
+      showToast(e.message || "Erreur");
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -231,9 +262,106 @@ export default function BookingsTab() {
                   · {item.hourly_rate.toFixed(2)} €/h
                 </Text>
               </View>
+
+              {item.status === "cancelled" && (
+                <View style={styles.cancelInfo}>
+                  <Text style={styles.cancelInfoLabel}>
+                    Annulée
+                    {item.cancelled_by_role
+                      ? ` par ${
+                          item.cancelled_by_role === "admin"
+                            ? "l'admin"
+                            : item.cancelled_by_role === "company"
+                            ? "l'entreprise"
+                            : "l'intérimaire"
+                        }`
+                      : ""}
+                    {item.cancelled_at ? ` · ${formatDateTime(item.cancelled_at)}` : ""}
+                  </Text>
+                  {item.cancel_reason ? (
+                    <Text style={styles.cancelInfoReason}>Motif : {item.cancel_reason}</Text>
+                  ) : null}
+                </View>
+              )}
+
+              {item.status === "confirmed" && (
+                <Pressable
+                  onPress={() => {
+                    setCancelReason("");
+                    setCancelTarget(item);
+                  }}
+                  style={styles.cancelBtn}
+                  testID={`cancel-booking-${item.id}`}
+                >
+                  <Ionicons name="close-circle-outline" size={16} color={colors.error} />
+                  <Text style={styles.cancelBtnTxt}>Annuler la réservation</Text>
+                </Pressable>
+              )}
             </View>
           )}
         />
+      )}
+
+      {/* Cancel modal */}
+      <Modal
+        transparent
+        animationType="fade"
+        visible={!!cancelTarget}
+        onRequestClose={() => setCancelTarget(null)}
+      >
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={() => (cancelling ? null : setCancelTarget(null))}
+        >
+          <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
+            <Text style={styles.modalTitle}>Annuler la réservation</Text>
+            <Text style={styles.modalSub}>
+              {cancelTarget?.mission_title}
+            </Text>
+            <Text style={styles.modalWarning}>
+              {isCompany
+                ? "L'intérimaire ne pourra plus effectuer cette mission. Cette action est irréversible."
+                : "Vous ne pourrez plus effectuer cette mission. Cette action est irréversible."}
+            </Text>
+            <Text style={styles.modalLabel}>Motif (optionnel)</Text>
+            <TextInput
+              value={cancelReason}
+              onChangeText={setCancelReason}
+              multiline
+              placeholder={isCompany ? "Ex : mission annulée, poste pourvu…" : "Ex : indisponibilité, urgence personnelle…"}
+              placeholderTextColor={colors.muted}
+              style={styles.modalInput}
+              testID="cancel-reason-input"
+            />
+            <View style={styles.modalActions}>
+              <Pressable
+                onPress={() => setCancelTarget(null)}
+                style={[styles.modalBtn, styles.modalBtnSecondary]}
+                disabled={cancelling}
+              >
+                <Text style={styles.modalBtnSecondaryTxt}>Retour</Text>
+              </Pressable>
+              <Pressable
+                onPress={handleCancelBooking}
+                style={[styles.modalBtn, styles.modalBtnDanger, cancelling && { opacity: 0.6 }]}
+                disabled={cancelling}
+                testID="confirm-cancel-btn"
+              >
+                {cancelling ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.modalBtnDangerTxt}>Confirmer</Text>
+                )}
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {toast && (
+        <View style={styles.toast} testID="toast">
+          <Text style={styles.toastTxt}>{toast}</Text>
+        </View>
       )}
     </SafeAreaView>
   );
@@ -320,4 +448,78 @@ const styles = StyleSheet.create({
   earningsCompany: { color: colors.onSurface, fontWeight: "700", fontSize: 13 },
   earningsCompanyMeta: { color: colors.muted, fontSize: 11, marginTop: 2 },
   earningsCompanyAmount: { color: colors.brandPrimary, fontWeight: "800", fontSize: 14 },
+  cancelInfo: {
+    marginTop: spacing.xs,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.error + "10",
+    borderWidth: 1,
+    borderColor: colors.error + "40",
+  },
+  cancelInfoLabel: { color: colors.error, fontSize: 12, fontWeight: "700" },
+  cancelInfoReason: { color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 },
+  cancelBtn: {
+    marginTop: spacing.sm,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.error,
+    backgroundColor: colors.error + "10",
+  },
+  cancelBtnTxt: { color: colors.error, fontWeight: "700", fontSize: 13 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "center",
+    padding: spacing.lg,
+  },
+  modalCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.sm,
+  },
+  modalTitle: { fontSize: 18, fontWeight: "800", color: colors.onSurface },
+  modalSub: { color: colors.muted, fontSize: 13 },
+  modalWarning: {
+    color: colors.error,
+    fontSize: 12,
+    backgroundColor: colors.error + "10",
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.error + "40",
+  },
+  modalLabel: { color: colors.onSurfaceTertiary, fontSize: 12, marginTop: spacing.sm },
+  modalInput: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    padding: spacing.sm,
+    color: colors.onSurface,
+    backgroundColor: colors.surfaceSecondary,
+    minHeight: 80,
+    textAlignVertical: "top",
+  },
+  modalActions: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.md },
+  modalBtn: { flex: 1, paddingVertical: 12, borderRadius: radius.md, alignItems: "center" },
+  modalBtnSecondary: { backgroundColor: colors.surfaceTertiary },
+  modalBtnSecondaryTxt: { color: colors.onSurface, fontWeight: "700" },
+  modalBtnDanger: { backgroundColor: colors.error },
+  modalBtnDangerTxt: { color: "#fff", fontWeight: "700" },
+  toast: {
+    position: "absolute",
+    bottom: 80,
+    left: spacing.lg,
+    right: spacing.lg,
+    backgroundColor: colors.surfaceInverse,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    alignItems: "center",
+  },
+  toastTxt: { color: colors.onSurfaceInverse, fontWeight: "600" },
 });

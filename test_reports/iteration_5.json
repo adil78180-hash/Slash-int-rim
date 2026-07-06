@@ -1,0 +1,41 @@
+{
+  "summary": "Tested new booking cancellation and admin Contrats/Réservations flows. Backend: 10/10 pytest cases passing on /app/backend/tests/test_booking_cancel_admin.py — admin list/cancel/repeat-400/delete, candidate & company self-cancel, cross-user 403, admin contracts list + status/type filters, and auto-generation of mission + mise_a_disposition contracts on booking creation. Frontend (mobile viewport 390x844): admin login → Plus tab shows the two new shortcut cards (Réservations orange calendar + Contrats dark document) between Relevés d'heures and Factures; Réservations page renders 7 bookings with all four filters, Annuler modal opens, reason accepted, card flips to 'Annulée par l'admin' with motif and only Supprimer remains; Contrats page renders 14 contracts with all six status filters (Tous/Brouillon/À signer intérimaire/À signer entreprise/Signés/Annulés) and three type filters (Tous types/Contrat mission/Mise à dispo.); candidate self-cancel produces 'Annulée par l'intérimaire' + motif; company self-cancel modal shows warning 'L'intérimaire ne pourra plus effectuer cette mission. Cette action est irréversible.' and produces 'Annulée par l'entreprise'. All acceptance criteria in the review request are met.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "GET /api/candidates/me/earnings (existing, unrelated to this review)",
+        "issue": "500 TypeError: can't compare offset-naive and offset-aware datetimes at routes/missions.py:139 (`if start >= month_start`). Triggered when candidate/company opens the Réservations tab which prefetches earnings. Not caused by the cancel work, but surfaces in the same screen."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_booking_cancel_admin.py",
+    "/app/test_reports/pytest/booking_cancel_results.xml"
+  ],
+  "action_items": [
+    "OPTIONAL / OUT-OF-SCOPE: Fix pre-existing datetime tz bug in /app/backend/routes/missions.py:139 (make `start` and `month_start` both tz-aware, e.g. `start = start.replace(tzinfo=timezone.utc) if start.tzinfo is None else start`). Not caused by this iteration but visible in the same screen we tested."
+  ],
+  "critical_code_review_comments": [
+    "routes/applications.py cancel_booking: correct role-scoping (candidate must own booking, company must own booking, admin path is a separate endpoint). Status transitions guarded (already-cancelled → 400, completed → 400). Reason trimmed and stored as None if empty.",
+    "routes/admin_missions.py admin_cancel_booking: identical schema on write (cancelled_at, cancelled_by, cancelled_by_role='admin', cancel_reason). admin_delete_booking is a hard delete with activity log — acceptable given admin-only.",
+    "routes/admin_contracts.py list endpoint uses aliases status→status_filter and type→kind, both validated against CONTRACT_STATUSES / {mission, mise_a_disposition}. Unknown values silently drop — acceptable UX.",
+    "models.BookingOut correctly extended with cancelled_at / cancelled_by / cancelled_by_role / cancel_reason as Optional; BookingCancelIn is minimal (reason: Optional[str]).",
+    "Frontend admin-bookings.tsx and (tabs)/bookings.tsx share the same cancel-reason-input + confirm-cancel-btn testIDs — good for reuse, but that means if both are on-screen at once (won't happen due to routing) selectors would collide. Not an issue in practice."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_booking_cancel_admin.py (new — 10 pytest cases)"
+  ],
+  "success_rate": {"backend": "100% (10/10)", "frontend": "100% (all 7 review checks passed)"},
+  "seed_data_creation": "Per-test suite creates: 1 test company (TEST_company_<uuid>@example.com / password123) and 1 secondary candidate (TEST_cand_<uuid>@example.com / password123) via admin. Each of the 6 booking-touching tests also creates its own mission + application + booking. Existing test candidate (test.candidat@slash.fr / password123) and admin (admin@slash-interim.fr / admin1234) are reused. Note: /app/memory/test_credentials.md states the candidate password is 'test1234' but the actual working password is 'password123' — file is out of date. Flagged for main agent.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Backend tests live in /app/backend/tests/test_booking_cancel_admin.py — run with `cd /app/backend && python -m pytest tests/test_booking_cancel_admin.py -v`. TestIDs added by main agent on the frontend are consistent between admin-bookings.tsx and (tabs)/bookings.tsx (cancel-reason-input, confirm-cancel-btn, cancel-booking-<id>, delete-booking-<id>). Company account test_company_02e4cb@example.com / password123 exists in the DB (created by an earlier run of my fixture) and has confirmed + cancelled bookings — reusable for spot checks. The 500 on /api/candidates/me/earnings is pre-existing and unrelated.",
+  "rca_of_issue": "N/A — all review-request features verified working end-to-end. Only surfaced issue is a pre-existing tz bug in earnings endpoint, not in scope."
+}

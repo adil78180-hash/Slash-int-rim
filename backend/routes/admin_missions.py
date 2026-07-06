@@ -13,7 +13,7 @@ from core import (
     log_activity,
     require_admin,
 )
-from models import AdminMissionIn, BookingOut, CountUpdate, DatesUpdate, RateUpdate, SectorIn, StatusUpdate
+from models import AdminMissionIn, BookingCancelIn, BookingOut, CountUpdate, DatesUpdate, RateUpdate, SectorIn, StatusUpdate
 from services import (
     _build_app_context,
     _build_company_map,
@@ -307,6 +307,51 @@ async def admin_bookings(q: Optional[str] = None, admin=Depends(require_admin)):
         .to_list(500)
     )
     return {"items": [BookingOut(**d).dict() for d in docs]}
+
+
+@admin_router.post("/bookings/{booking_id}/cancel", response_model=BookingOut)
+async def admin_cancel_booking(
+    booking_id: str, payload: BookingCancelIn, admin=Depends(require_admin)
+):
+    doc = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Réservation introuvable")
+    if doc.get("status") == "cancelled":
+        raise HTTPException(status_code=400, detail="Réservation déjà annulée")
+    now = datetime.now(timezone.utc)
+    update = {
+        "status": "cancelled",
+        "cancelled_at": now,
+        "cancelled_by": admin["id"],
+        "cancelled_by_role": "admin",
+        "cancel_reason": (payload.reason or "").strip() or None,
+    }
+    await db.bookings.update_one({"id": booking_id}, {"$set": update})
+    await log_activity(
+        "admin.booking.cancel",
+        actor_id=admin["id"],
+        target_type="booking",
+        target_id=booking_id,
+        meta={"reason": update["cancel_reason"], "mission_id": doc.get("mission_id")},
+    )
+    fresh = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
+    return BookingOut(**fresh)
+
+
+@admin_router.delete("/bookings/{booking_id}")
+async def admin_delete_booking(booking_id: str, admin=Depends(require_admin)):
+    doc = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Réservation introuvable")
+    await db.bookings.delete_one({"id": booking_id})
+    await log_activity(
+        "admin.booking.delete",
+        actor_id=admin["id"],
+        target_type="booking",
+        target_id=booking_id,
+        meta={"mission_id": doc.get("mission_id")},
+    )
+    return {"ok": True}
 
 
 # ---- Sectors ----
