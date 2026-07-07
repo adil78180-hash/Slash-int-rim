@@ -19,6 +19,7 @@ import { api } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, radius, spacing } from "@/src/theme";
 import { formatDateRange, formatDateTime } from "@/src/utils/format";
+import UploadContractModal from "@/src/components/UploadContractModal";
 
 export type Contract = {
   id: string;
@@ -42,6 +43,9 @@ export type Contract = {
   candidate_signed_at?: string | null;
   company_signed_at?: string | null;
   updated_at: string;
+  is_external?: boolean;
+  has_external_pdf?: boolean;
+  external_filename?: string | null;
 };
 
 const RAW_BACKEND =
@@ -81,6 +85,33 @@ export default function ContractsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [signingId, setSigningId] = useState<string | null>(null);
   const [confirmSign, setConfirmSign] = useState<Contract | null>(null);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2200);
+  };
+
+  const deleteContract = async (c: Contract) => {
+    const doDelete = async () => {
+      try {
+        await api(`/contracts/${c.id}`, { method: "DELETE" });
+        await load();
+        showToast("Contrat supprimé");
+      } catch (e: any) {
+        Alert.alert("Erreur", e.message || "Suppression impossible");
+      }
+    };
+    if (Platform.OS === "web") {
+      if (confirm(`Supprimer ce contrat externe (${c.number}) ?`)) doDelete();
+      return;
+    }
+    Alert.alert("Supprimer", `Supprimer ce contrat externe (${c.number}) ?`, [
+      { text: "Annuler", style: "cancel" },
+      { text: "Supprimer", style: "destructive", onPress: doDelete },
+    ]);
+  };
 
   const load = useCallback(async () => {
     try {
@@ -115,9 +146,20 @@ export default function ContractsPage() {
   };
 
   const openPDF = async (c: Contract) => {
-    // Web: open the HTML in new tab with auth via URL - we can use a signed fetch and blob
     if (Platform.OS === "web" && typeof window !== "undefined") {
       try {
+        // External contracts with an uploaded PDF -> fetch as binary
+        if (c.is_external && c.has_external_pdf) {
+          const res = await fetch(
+            `${BACKEND_URL || ""}/api/contracts/${c.id}/attachment`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          window.open(url, "_blank");
+          return;
+        }
         const res = await fetch(
           `${BACKEND_URL || ""}/api/contracts/${c.id}/pdf`,
           { headers: { Authorization: `Bearer ${token}` } }
@@ -150,8 +192,37 @@ export default function ContractsPage() {
           <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
         </Pressable>
         <Text style={styles.headerTitle}>Contrats</Text>
-        <View style={{ width: 32 }} />
+        {(user.role === "candidate" || user.role === "company") ? (
+          <Pressable
+            onPress={() => setUploadOpen(true)}
+            style={styles.headerAddBtn}
+            testID="add-external-contract-btn"
+          >
+            <Ionicons name="add" size={18} color={colors.onBrandPrimary} />
+          </Pressable>
+        ) : (
+          <View style={{ width: 32 }} />
+        )}
       </View>
+
+      {(user.role === "candidate" || user.role === "company") && (
+        <Pressable
+          onPress={() => setUploadOpen(true)}
+          style={styles.uploadCta}
+          testID="upload-contract-cta"
+        >
+          <Ionicons name="cloud-upload-outline" size={18} color={colors.brandPrimary} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.uploadCtaTitle}>
+              Ajouter un contrat existant
+            </Text>
+            <Text style={styles.uploadCtaSub}>
+              Uploadez le PDF d&apos;un contrat déjà signé depuis votre téléphone
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+        </Pressable>
+      )}
 
       {loading ? (
         <View style={styles.center}>
@@ -188,7 +259,15 @@ export default function ContractsPage() {
             return (
               <View style={styles.card} testID={`contract-${item.id}`}>
                 <View style={styles.cardHeader}>
-                  <Text style={styles.number}>{item.number}</Text>
+                  <View style={styles.numberRow}>
+                    <Text style={styles.number}>{item.number}</Text>
+                    {item.is_external ? (
+                      <View style={styles.externalBadge}>
+                        <Ionicons name="link-outline" size={11} color={colors.brandPrimary} />
+                        <Text style={styles.externalBadgeTxt}>Externe</Text>
+                      </View>
+                    ) : null}
+                  </View>
                   <View
                     style={[
                       styles.badge,
@@ -235,6 +314,16 @@ export default function ContractsPage() {
                     >
                       <Ionicons name="checkmark-circle" size={14} color={colors.onBrandPrimary} />
                       <Text style={styles.btnPrimaryTxt}>Signer</Text>
+                    </Pressable>
+                  )}
+                  {item.is_external && (
+                    <Pressable
+                      testID={`contract-delete-${item.id}`}
+                      onPress={() => deleteContract(item)}
+                      style={[styles.btn, styles.btnDanger]}
+                    >
+                      <Ionicons name="trash-outline" size={14} color={colors.error} />
+                      <Text style={styles.btnDangerTxt}>Supprimer</Text>
                     </Pressable>
                   )}
                 </View>
@@ -286,6 +375,22 @@ export default function ContractsPage() {
           </View>
         </View>
       </Modal>
+
+      <UploadContractModal
+        visible={uploadOpen}
+        role={user.role as "candidate" | "company"}
+        onClose={() => setUploadOpen(false)}
+        onCreated={() => {
+          showToast("Contrat ajouté");
+          load();
+        }}
+      />
+
+      {toast && (
+        <View style={styles.toast} testID="contracts-toast">
+          <Text style={styles.toastTxt}>{toast}</Text>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -359,4 +464,57 @@ const styles = StyleSheet.create({
   modalTitle: { fontSize: 17, fontWeight: "800", color: colors.onSurface, marginBottom: spacing.sm },
   modalHint: { fontSize: 13, color: colors.onSurfaceTertiary, lineHeight: 20, marginBottom: spacing.md },
   modalActions: { flexDirection: "row", gap: spacing.sm },
+  headerAddBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.brandPrimary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  uploadCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginHorizontal: spacing.md,
+    marginTop: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 2,
+    borderStyle: "dashed",
+    borderColor: colors.brandPrimary,
+    backgroundColor: colors.brandSecondary,
+  },
+  uploadCtaTitle: { color: colors.brandPrimary, fontWeight: "800", fontSize: 13 },
+  uploadCtaSub: { color: colors.onSurfaceTertiary, fontSize: 11, marginTop: 2 },
+  numberRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
+  externalBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: colors.brandSecondary,
+    borderWidth: 1,
+    borderColor: colors.brandPrimary,
+  },
+  externalBadgeTxt: { color: colors.brandPrimary, fontSize: 10, fontWeight: "800" },
+  btnDanger: {
+    backgroundColor: colors.error + "10",
+    borderWidth: 1,
+    borderColor: colors.error,
+  },
+  btnDangerTxt: { color: colors.error, fontWeight: "700", fontSize: 12 },
+  toast: {
+    position: "absolute",
+    bottom: 30,
+    left: spacing.lg,
+    right: spacing.lg,
+    backgroundColor: colors.surfaceInverse,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    alignItems: "center",
+  },
+  toastTxt: { color: colors.onSurfaceInverse, fontWeight: "600" },
 });
