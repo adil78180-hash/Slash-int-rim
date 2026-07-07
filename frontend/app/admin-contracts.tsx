@@ -17,6 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { api, Contract, loadToken } from "@/src/api/client";
 import { colors, radius, spacing } from "@/src/theme";
 import { formatDateRange, formatDateTime } from "@/src/utils/format";
+import ExternalContractModal from "@/src/components/ExternalContractModal";
 
 type StatusFilter = "all" | "draft" | "pending_candidate" | "pending_company" | "signed" | "cancelled";
 type TypeFilter = "all" | "mission" | "mise_a_disposition";
@@ -73,6 +74,10 @@ export default function AdminContractsPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [toast, setToast] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalDefaultType, setModalDefaultType] = useState<"mission" | "mise_a_disposition">(
+    "mission"
+  );
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -104,6 +109,21 @@ export default function AdminContractsPage() {
   const handleView = async (c: Contract) => {
     try {
       const token = await loadToken();
+      // External contracts with an uploaded PDF are served as binary
+      if (c.is_external && c.has_external_pdf) {
+        const res = await fetch(`${BACKEND_URL}/api/admin/contracts/${c.id}/attachment`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const blob = await res.blob();
+        if (Platform.OS === "web" && typeof window !== "undefined") {
+          const url = URL.createObjectURL(blob);
+          window.open(url, "_blank");
+        } else {
+          showToast("Aperçu PDF disponible sur navigateur web");
+        }
+        return;
+      }
       const res = await fetch(`${BACKEND_URL}/api/contracts/${c.id}/pdf`, {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -186,6 +206,42 @@ export default function AdminContractsPage() {
           <Text style={styles.title}>Contrats</Text>
           <Text style={styles.subtitle}>{items.length} contrat(s)</Text>
         </View>
+        <Pressable
+          onPress={() => {
+            setModalDefaultType("mission");
+            setModalOpen(true);
+          }}
+          style={styles.newBtn}
+          testID="new-external-contract-btn"
+        >
+          <Ionicons name="add" size={16} color={colors.onBrandPrimary} />
+          <Text style={styles.newBtnTxt}>Nouveau</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.quickCreate}>
+        <Pressable
+          onPress={() => {
+            setModalDefaultType("mission");
+            setModalOpen(true);
+          }}
+          style={[styles.quickBtn, styles.quickBtnMission]}
+          testID="quick-mission-btn"
+        >
+          <Ionicons name="person-add-outline" size={16} color={colors.brandPrimary} />
+          <Text style={styles.quickBtnTxt}>+ Contrat de mission externe</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => {
+            setModalDefaultType("mise_a_disposition");
+            setModalOpen(true);
+          }}
+          style={[styles.quickBtn, styles.quickBtnMad]}
+          testID="quick-mad-btn"
+        >
+          <Ionicons name="business-outline" size={16} color={colors.brandPrimary} />
+          <Text style={styles.quickBtnTxt}>+ Mise à disposition externe</Text>
+        </Pressable>
       </View>
 
       <View style={styles.filtersBlock}>
@@ -247,7 +303,15 @@ export default function AdminContractsPage() {
             <View style={styles.card} testID={`admin-contract-${item.id}`}>
               <View style={styles.cardTop}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.cardNumber}>{item.number}</Text>
+                  <View style={styles.numberRow}>
+                    <Text style={styles.cardNumber}>{item.number}</Text>
+                    {item.is_external ? (
+                      <View style={styles.externalBadge}>
+                        <Ionicons name="link-outline" size={11} color={colors.brandPrimary} />
+                        <Text style={styles.externalBadgeTxt}>Externe</Text>
+                      </View>
+                    ) : null}
+                  </View>
                   <Text style={styles.cardType}>{typeLabel(item.type)}</Text>
                 </View>
                 <View style={[styles.badge, { backgroundColor: statusColor(item.status) + "22" }]}>
@@ -308,7 +372,7 @@ export default function AdminContractsPage() {
                   <Ionicons name="eye-outline" size={16} color={colors.brandPrimary} />
                   <Text style={styles.viewBtnTxt}>Voir PDF</Text>
                 </Pressable>
-                {item.status !== "cancelled" && item.status !== "signed" && (
+                {!item.is_external && item.status !== "cancelled" && item.status !== "signed" && (
                   <Pressable
                     onPress={() => handleRegenerate(item)}
                     style={[styles.actionBtn, styles.regenBtn]}
@@ -347,6 +411,16 @@ export default function AdminContractsPage() {
           <Text style={styles.toastTxt}>{toast}</Text>
         </View>
       )}
+
+      <ExternalContractModal
+        visible={modalOpen}
+        defaultType={modalDefaultType}
+        onClose={() => setModalOpen(false)}
+        onCreated={() => {
+          showToast("Contrat créé");
+          load();
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -433,4 +507,52 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   toastTxt: { color: colors.onSurfaceInverse, fontWeight: "600" },
+  newBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.brandPrimary,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+  },
+  newBtnTxt: { color: colors.onBrandPrimary, fontWeight: "800", fontSize: 12 },
+  quickCreate: {
+    flexDirection: "row",
+    gap: spacing.xs,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    flexWrap: "wrap",
+  },
+  quickBtn: {
+    flex: 1,
+    minWidth: 150,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: colors.brandPrimary,
+    backgroundColor: colors.brandSecondary,
+  },
+  quickBtnMission: {},
+  quickBtnMad: {},
+  quickBtnTxt: { color: colors.brandPrimary, fontWeight: "700", fontSize: 12 },
+  numberRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
+  externalBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: colors.brandSecondary,
+    borderWidth: 1,
+    borderColor: colors.brandPrimary,
+  },
+  externalBadgeTxt: { color: colors.brandPrimary, fontSize: 10, fontWeight: "800" },
 });

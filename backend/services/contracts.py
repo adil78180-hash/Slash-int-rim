@@ -92,12 +92,12 @@ def _contract_to_out(doc: dict) -> ContractOut:
         number=doc["number"],
         type=doc["type"],
         status=doc["status"],
-        booking_id=doc["booking_id"],
-        mission_id=doc["mission_id"],
+        booking_id=doc.get("booking_id") or "",
+        mission_id=doc.get("mission_id") or "",
         mission_title=doc.get("mission_title", ""),
-        candidate_id=doc["candidate_id"],
+        candidate_id=doc.get("candidate_id") or "",
         candidate_name=doc.get("candidate_name"),
-        company_id=doc["company_id"],
+        company_id=doc.get("company_id") or "",
         company_name=doc.get("company_name"),
         start_date=doc["start_date"],
         end_date=doc["end_date"],
@@ -111,6 +111,10 @@ def _contract_to_out(doc: dict) -> ContractOut:
         company_signed_at=doc.get("company_signed_at"),
         company_signer_id=doc.get("company_signer_id"),
         updated_at=doc["updated_at"],
+        is_external=bool(doc.get("is_external", False)),
+        external_filename=doc.get("external_filename"),
+        has_external_pdf=bool(doc.get("external_pdf_base64")),
+        notes=doc.get("notes"),
     )
 
 

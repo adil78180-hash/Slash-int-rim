@@ -180,7 +180,7 @@ export type Contract = {
   company_name?: string | null;
   number: string;
   type: string; // "mission" | "mise_a_disposition"
-  status: string; // "generated" | "sent" | "signed" | "cancelled"
+  status: string; // "draft" | "pending_candidate" | "pending_company" | "signed" | "cancelled"
   motif?: string | null;
   motif_label?: string | null;
   location?: string | null;
@@ -192,4 +192,7 @@ export type Contract = {
   company_signed_at?: string | null;
   updated_at?: string | null;
   notes?: string | null;
+  is_external?: boolean;
+  external_filename?: string | null;
+  has_external_pdf?: boolean;
 };

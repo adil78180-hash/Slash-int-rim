@@ -363,6 +363,10 @@ class ContractOut(BaseModel):
     company_signed_at: Optional[datetime] = None
     company_signer_id: Optional[str] = None
     updated_at: datetime
+    is_external: Optional[bool] = False
+    external_filename: Optional[str] = None
+    has_external_pdf: Optional[bool] = False
+    notes: Optional[str] = None
 
 
 class ContractSignIn(BaseModel):
@@ -373,6 +377,26 @@ class ContractUpdateIn(BaseModel):
     motif: Optional[str] = None
     status: Optional[str] = None
     notes: Optional[str] = None
+
+
+class ExternalContractIn(BaseModel):
+    type: str = Field(..., description="mission | mise_a_disposition")
+    mission_title: str
+    location: str
+    start_date: datetime
+    end_date: datetime
+    hourly_rate: float = Field(..., ge=0)
+    motif: Optional[str] = None
+    notes: Optional[str] = None
+    # Party references — either an existing user id, or free-text name.
+    candidate_id: Optional[str] = None
+    candidate_name: Optional[str] = None
+    company_id: Optional[str] = None
+    company_name: Optional[str] = None
+    # Optional attached PDF (base64-encoded, without the data URL prefix).
+    external_pdf_base64: Optional[str] = None
+    external_filename: Optional[str] = None
+    status: Optional[str] = None  # default = "pending_candidate" or "pending_company"
 
 
 # ---- Advance requests (demandes d'acompte) ----
