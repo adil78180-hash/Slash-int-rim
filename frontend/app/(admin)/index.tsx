@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -10,11 +11,17 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
+import Constants from "expo-constants";
 import { Ionicons } from "@expo/vector-icons";
 import { api } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, radius, spacing } from "@/src/theme";
 import { BarChart } from "@/src/components/BarChart";
+
+const BACKEND_URL =
+  (Constants.expoConfig?.extra?.EXPO_PUBLIC_BACKEND_URL as string | undefined) ||
+  process.env.EXPO_PUBLIC_BACKEND_URL ||
+  "(non configuré)";
 
 type Stats = {
   users: { candidates: number; companies: number; admins: number; active: number; inactive: number; total: number };
@@ -40,6 +47,7 @@ export default function AdminDashboard() {
   const [trendKey, setTrendKey] = useState<"registrations" | "missions" | "applications" | "bookings">("missions");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [debugOpen, setDebugOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -125,6 +133,47 @@ export default function AdminDashboard() {
           </View>
         )}
 
+        {/* Debug panel — helps diagnose data mismatch between environments */}
+        <Pressable
+          onPress={() => setDebugOpen((v) => !v)}
+          style={styles.debugCard}
+          testID="debug-toggle"
+        >
+          <Ionicons name="hardware-chip-outline" size={14} color={colors.muted} />
+          <Text style={styles.debugTitle}>
+            Environnement · {debugOpen ? "Masquer" : "Afficher"}
+          </Text>
+          <Ionicons
+            name={debugOpen ? "chevron-up" : "chevron-down"}
+            size={14}
+            color={colors.muted}
+          />
+        </Pressable>
+        {debugOpen && (
+          <View style={styles.debugBody} testID="debug-panel">
+            <DebugRow label="Backend API" value={BACKEND_URL} />
+            <DebugRow label="Plateforme" value={`${Platform.OS} · ${Platform.Version}`} />
+            <DebugRow label="Utilisateur connecté" value={user?.email || "—"} />
+            <DebugRow label="ID utilisateur" value={user?.id?.slice(0, 8) + "…" || "—"} />
+            <DebugRow
+              label="Utilisateurs vus par ce backend"
+              value={`${stats?.users.total ?? 0} total · ${stats?.users.candidates ?? 0} candidats · ${stats?.users.companies ?? 0} entreprises · ${stats?.users.admins ?? 0} admins`}
+            />
+            <DebugRow
+              label="Périmètre appliqué"
+              value={
+                stats?.scope?.is_scoped
+                  ? `sectors=${JSON.stringify(stats.scope.sectors)} · cities=${JSON.stringify(stats.scope.cities)}`
+                  : "aucun (super admin)"
+              }
+            />
+            <Text style={styles.debugHint}>
+              Si ce chiffre diffère entre app mobile et preview web, les deux ne
+              pointent pas vers le même backend. Vérifiez EXPO_PUBLIC_BACKEND_URL.
+            </Text>
+          </View>
+        )}
+
         {/* KPI grid */}
         <View style={styles.kpiGrid}>
           <KpiCard
@@ -160,7 +209,7 @@ export default function AdminDashboard() {
         {/* Revenue card */}
         <View style={styles.revenueCard} testID="kpi-revenue">
           <View style={styles.revenueLeft}>
-            <Text style={styles.revenueLabel}>Chiffre d'affaires brut</Text>
+            <Text style={styles.revenueLabel}>Chiffre d&apos;affaires brut</Text>
             <Text style={styles.revenueValue}>
               {(stats?.revenue.gross ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 0 })} €
             </Text>
@@ -226,7 +275,7 @@ export default function AdminDashboard() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.trendChips}
           >
-            {(Object.keys(trendLabels) as Array<keyof typeof trendLabels>).map((k) => {
+            {(Object.keys(trendLabels) as (keyof typeof trendLabels)[]).map((k) => {
               const sel = trendKey === k;
               return (
                 <Pressable
@@ -465,4 +514,51 @@ const styles = StyleSheet.create({
   barFill: { height: "100%", borderRadius: 3 },
   rankCount: { color: colors.onSurface, fontWeight: "700", fontSize: 13, minWidth: 24, textAlign: "right" },
   emptyTxt: { color: colors.muted, fontSize: 13, fontStyle: "italic" },
+  debugCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: spacing.sm,
+  },
+  debugTitle: {
+    flex: 1,
+    color: colors.onSurfaceTertiary,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  debugBody: {
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: spacing.md,
+    gap: 6,
+  },
+  debugRow: { flexDirection: "row", gap: spacing.sm },
+  debugRowLabel: { color: colors.muted, fontSize: 11, fontWeight: "700", minWidth: 130 },
+  debugRowValue: { flex: 1, color: colors.onSurface, fontSize: 11, fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }) },
+  debugHint: {
+    color: colors.warning,
+    fontSize: 11,
+    fontStyle: "italic",
+    marginTop: 6,
+  },
 });
+
+function DebugRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.debugRow}>
+      <Text style={styles.debugRowLabel}>{label}</Text>
+      <Text style={styles.debugRowValue} selectable>
+        {value}
+      </Text>
+    </View>
+  );
+}
