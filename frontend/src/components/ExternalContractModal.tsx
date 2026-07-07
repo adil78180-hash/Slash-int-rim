@@ -113,7 +113,7 @@ export default function ExternalContractModal({
             label: u.company_name || u.email,
           }))
         );
-      } catch (e: any) {
+      } catch {
         // Silent — form still usable with free-text names
       }
     })();
@@ -402,7 +402,7 @@ export default function ExternalContractModal({
               )}
             </Pressable>
             <Text style={styles.hint}>
-              Si aucun PDF n'est joint, un contrat sera généré automatiquement à partir du
+              Si aucun PDF n&apos;est joint, un contrat sera généré automatiquement à partir du
               modèle légal Slash Intérim.
             </Text>
 
