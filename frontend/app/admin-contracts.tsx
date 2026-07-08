@@ -12,21 +12,16 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useFocusEffect, router } from "expo-router";
-import Constants from "expo-constants";
 import { Ionicons } from "@expo/vector-icons";
-import { api, Contract, loadToken } from "@/src/api/client";
+import { api, API_BASE_URL, Contract, loadToken } from "@/src/api/client";
 import { colors, radius, spacing } from "@/src/theme";
 import { formatDateRange, formatDateTime } from "@/src/utils/format";
 import ExternalContractModal from "@/src/components/ExternalContractModal";
 
+const BACKEND_URL = API_BASE_URL;
+
 type StatusFilter = "all" | "draft" | "pending_candidate" | "pending_company" | "signed" | "cancelled";
 type TypeFilter = "all" | "mission" | "mise_a_disposition";
-
-const RAW_BACKEND =
-  (Constants.expoConfig?.extra?.EXPO_PUBLIC_BACKEND_URL as string | undefined) ||
-  process.env.EXPO_PUBLIC_BACKEND_URL ||
-  "";
-const BACKEND_URL = RAW_BACKEND.replace(/\/$/, "");
 
 const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
   { key: "all", label: "Tous" },

@@ -12,18 +12,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import Constants from "expo-constants";
-import { Mission } from "@/src/api/client";
+import { API_BASE_URL, Mission } from "@/src/api/client";
 import { colors, radius, spacing } from "@/src/theme";
 import { formatDateRange, formatRate } from "@/src/utils/format";
 
 // This screen is intentionally *public* (no auth). It fetches the mission via
 // /api/public/missions/{id} which is unauthenticated and only serves open missions.
-const RAW_BACKEND =
-  (Constants.expoConfig?.extra?.EXPO_PUBLIC_BACKEND_URL as string | undefined) ||
-  process.env.EXPO_PUBLIC_BACKEND_URL ||
-  "";
-const BACKEND_URL = RAW_BACKEND.replace(/\/$/, "");
+const BACKEND_URL = API_BASE_URL;
 
 export default function PublicMissionPage() {
   const { id } = useLocalSearchParams<{ id: string }>();

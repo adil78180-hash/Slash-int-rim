@@ -13,7 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { api, loadToken } from "@/src/api/client";
+import { api, API_BASE_URL, loadToken } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, radius, spacing } from "@/src/theme";
 import { formatDateTime } from "@/src/utils/format";
@@ -30,7 +30,7 @@ type Log = {
   actor?: { email?: string | null; role?: string | null; name?: string | null } | null;
 };
 
-const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
+const BASE = API_BASE_URL;
 
 export default function AdminMore() {
   const { signOut, commission, dailyHours, weeklyHours, refreshCommission } = useAuth();

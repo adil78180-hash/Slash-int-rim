@@ -1,7 +1,27 @@
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
-const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
+// ---------------------------------------------------------------------------
+// FORCED API URL (temporary override)
+//
+// The user wants the DEPLOYED mobile app to talk to the PREVIEW backend
+// (where all their test users live) instead of the fresh production one
+// that Emergent creates when you click "Publier".
+//
+// Setting this constant forces the client to always use the preview URL,
+// regardless of what Emergent injects at build time via
+// EXPO_PUBLIC_BACKEND_URL. To switch back to a dynamic per-environment URL
+// simply set FORCED_API_URL to `null`.
+// ---------------------------------------------------------------------------
+const FORCED_API_URL: string | null =
+  "https://booking-interim.preview.emergentagent.com";
+
+const BASE =
+  FORCED_API_URL || process.env.EXPO_PUBLIC_BACKEND_URL;
+
+// Exposed for other modules (contracts, invoices, admin dashboard) that need to
+// build direct fetch URLs (e.g. to view PDFs). Always ends without trailing slash.
+export const API_BASE_URL: string = (BASE || "").replace(/\/$/, "");
 
 const TOKEN_KEY = "slash_interim_token";
 

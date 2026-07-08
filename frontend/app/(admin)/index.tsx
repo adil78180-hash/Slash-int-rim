@@ -11,17 +11,13 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
-import Constants from "expo-constants";
 import { Ionicons } from "@expo/vector-icons";
-import { api } from "@/src/api/client";
+import { api, API_BASE_URL } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, radius, spacing } from "@/src/theme";
 import { BarChart } from "@/src/components/BarChart";
 
-const BACKEND_URL =
-  (Constants.expoConfig?.extra?.EXPO_PUBLIC_BACKEND_URL as string | undefined) ||
-  process.env.EXPO_PUBLIC_BACKEND_URL ||
-  "(non configuré)";
+const BACKEND_URL = API_BASE_URL || "(non configuré)";
 
 type Stats = {
   users: { candidates: number; companies: number; admins: number; active: number; inactive: number; total: number };

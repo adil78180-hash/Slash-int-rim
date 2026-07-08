@@ -13,9 +13,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import Constants from "expo-constants";
 import { Ionicons } from "@expo/vector-icons";
-import { api } from "@/src/api/client";
+import { api, API_BASE_URL } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, radius, spacing } from "@/src/theme";
 import { formatDateRange, formatDateTime } from "@/src/utils/format";
@@ -48,11 +47,7 @@ export type Contract = {
   external_filename?: string | null;
 };
 
-const RAW_BACKEND =
-  (Constants.expoConfig?.extra?.EXPO_PUBLIC_BACKEND_URL as string | undefined) ||
-  process.env.EXPO_PUBLIC_BACKEND_URL ||
-  "";
-const BACKEND_URL = RAW_BACKEND.replace(/\/$/, "");
+const BACKEND_URL = API_BASE_URL;
 
 function statusLabel(c: Contract, userRole: string, userId: string): string {
   if (c.status === "signed") return "✅ Signé";

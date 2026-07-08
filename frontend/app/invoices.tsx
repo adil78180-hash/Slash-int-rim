@@ -15,7 +15,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { api, loadToken } from "@/src/api/client";
+import { api, API_BASE_URL, loadToken } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, radius, spacing } from "@/src/theme";
 import { formatEuros } from "@/src/utils/format";
@@ -144,7 +144,7 @@ export default function InvoicesScreen() {
   };
 
   const openPdf = async (inv: Invoice) => {
-    const base = process.env.EXPO_PUBLIC_BACKEND_URL || "";
+    const base = API_BASE_URL;
     const token = await loadToken();
     // Open invoice HTML in new tab (browser) with token via fetch + blob
     const url = `${base}/api/invoices/${inv.id}/pdf`;
