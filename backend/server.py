@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.cors import CORSMiddleware
 
@@ -38,6 +38,39 @@ async def _root_health():
 @app.get("/healthz", include_in_schema=False)
 async def _root_healthz():
     return {"status": "ok"}
+
+
+# If the Expo web build was not shipped in this container, provide a small
+# static landing page instead of a raw JSON 404. This makes the URL friendly
+# for users who copy/paste it into a browser. The real API lives under /api/*.
+#
+# NOTE: this handler is defined at module scope but only registered when the
+# frontend build is missing (see below, near the SPA fallback). This way the
+# real Expo web app takes precedence when present.
+_LANDING_HTML = """<!doctype html>
+<html lang=\"fr\"><head><meta charset=\"utf-8\"/>
+<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"/>
+<title>Slash Intérim</title>
+<style>
+  :root{color-scheme:dark}
+  html,body{margin:0;padding:0;background:#0b0b0b;color:#fff;
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+    min-height:100vh;display:flex;align-items:center;justify-content:center}
+  .card{max-width:520px;padding:32px 28px;text-align:center}
+  h1{font-size:26px;margin:0 0 8px;color:#F5C518;letter-spacing:.5px}
+  h2{font-size:14px;margin:0 0 24px;color:#9aa;font-weight:500}
+  p{font-size:14px;line-height:1.55;color:#c9c9c9;margin:0 0 16px}
+  .badge{display:inline-block;padding:6px 12px;border-radius:999px;
+    background:#1f2937;color:#F5C518;font-size:12px;font-weight:700;margin-top:8px}
+  code{background:#1f2937;padding:2px 6px;border-radius:4px;font-size:12px}
+</style></head><body><div class=\"card\">
+  <h1>Slash Intérim</h1>
+  <h2>Plateforme mobile d'agence d'intérim</h2>
+  <p>Cette adresse héberge l'API de l'application Slash Intérim.</p>
+  <p>Pour utiliser le service, téléchargez l'application mobile ou scannez le
+     QR code Expo Go fourni par votre agence.</p>
+  <div class=\"badge\">API opérationnelle · /api/health</div>
+</div></body></html>"""
 
 
 # Routers ----------------------------------------------------------------
@@ -91,6 +124,13 @@ if FRONTEND_DIST is not None:
         if candidate.is_file():
             return FileResponse(str(candidate))
         return FileResponse(str(_INDEX_HTML))
+else:
+    # No web build shipped. Serve a friendly landing page at the root so users
+    # copy-pasting the deploy URL into a browser get something meaningful
+    # instead of a raw {"detail":"Not Found"} 404.
+    @app.get("/", include_in_schema=False)
+    async def _root_landing():
+        return HTMLResponse(_LANDING_HTML)
 
 
 # Logging + lifecycle ----------------------------------------------------
