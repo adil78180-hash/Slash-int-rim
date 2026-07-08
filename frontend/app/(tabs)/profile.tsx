@@ -110,7 +110,7 @@ export default function ProfileTab() {
             <View style={styles.form}>
               {isCompany && (
                 <>
-                  <Text style={styles.label}>Nom de l'entreprise</Text>
+                  <Text style={styles.label}>Nom de l&apos;entreprise</Text>
                   <TextInput
                     testID="profile-company-input"
                     value={companyName}
@@ -277,10 +277,44 @@ export default function ProfileTab() {
                 <Ionicons name="time" size={20} color={colors.onBrandSecondary} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.docsTitle}>Relevés d'heures</Text>
+                <Text style={styles.docsTitle}>Relevés d&apos;heures</Text>
                 <Text style={styles.docsSub}>
                   {isCompany ? "Valider les heures de vos candidats" : "Saisir mes heures hebdo"}
                 </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </Pressable>
+          )}
+
+          {!isCompany && !editing && (
+            <Pressable
+              testID="open-advances-btn"
+              onPress={() => router.push("/advances")}
+              style={styles.docsShortcut}
+            >
+              <View style={[styles.docsIcon, { backgroundColor: "#16A34A" }]}>
+                <Ionicons name="wallet" size={20} color="#fff" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.docsTitle}>Demandes d&apos;acompte</Text>
+                <Text style={styles.docsSub}>Avance sur salaire · payé par l&apos;agence</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </Pressable>
+          )}
+
+          {!isCompany && !editing && (
+            <Pressable
+              testID="open-availabilities-btn"
+              onPress={() => router.push("/availabilities")}
+              style={styles.docsShortcut}
+            >
+              <View style={[styles.docsIcon, { backgroundColor: "#F97316" }]}>
+                <Ionicons name="calendar" size={20} color="#fff" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.docsTitle}>Mes disponibilités</Text>
+                <Text style={styles.docsSub}>Indiquer vos périodes libres ou occupées</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />
             </Pressable>

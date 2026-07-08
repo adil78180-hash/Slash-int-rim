@@ -150,6 +150,23 @@ export default function AdminMore() {
         <Text style={styles.title}>Outils admin</Text>
 
         <Pressable
+          testID="admin-advances-shortcut"
+          onPress={() => router.push("/admin-advances")}
+          style={styles.shortcutCard}
+        >
+          <View style={[styles.shortcutIcon, { backgroundColor: "#16A34A" }]}>
+            <Ionicons name="wallet" size={22} color="#fff" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.shortcutTitle}>Demandes d&apos;acompte</Text>
+            <Text style={styles.shortcutSub}>
+              Approuver / refuser / marquer payées les avances aux intérimaires
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+        </Pressable>
+
+        <Pressable
           testID="admin-timesheets-shortcut"
           onPress={() => router.push("/timesheets")}
           style={styles.shortcutCard}
@@ -158,7 +175,7 @@ export default function AdminMore() {
             <Ionicons name="time" size={22} color={colors.onBrandPrimary} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.shortcutTitle}>Relevés d'heures</Text>
+            <Text style={styles.shortcutTitle}>Relevés d&apos;heures</Text>
             <Text style={styles.shortcutSub}>
               Voir et valider tous les relevés candidats / entreprises
             </Text>
@@ -292,7 +309,7 @@ export default function AdminMore() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Heures de travail (estimations salaire)</Text>
           <Text style={styles.sectionSub}>
-            Base utilisée pour estimer le salaire total d'une mission affiché aux candidats.
+            Base utilisée pour estimer le salaire total d&apos;une mission affiché aux candidats.
             Recommandé : 7h/jour, 35h/semaine (intérim France standard).
           </Text>
 
@@ -483,7 +500,7 @@ export default function AdminMore() {
 
         {/* Logs */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Journal d'activité</Text>
+          <Text style={styles.sectionTitle}>Journal d&apos;activité</Text>
           {logs.length === 0 ? (
             <Text style={styles.muted}>Aucune activité récente.</Text>
           ) : (
