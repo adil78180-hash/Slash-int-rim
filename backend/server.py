@@ -27,6 +27,19 @@ from services import seed_demo_data
 
 app = FastAPI(title="Slash Intérim API")
 
+
+# Health probes at the root path (Kubernetes / Emergent may check without the
+# /api prefix). Kept extremely lightweight — no DB call.
+@app.get("/health", include_in_schema=False)
+async def _root_health():
+    return {"status": "ok"}
+
+
+@app.get("/healthz", include_in_schema=False)
+async def _root_healthz():
+    return {"status": "ok"}
+
+
 # Routers ----------------------------------------------------------------
 app.include_router(api_router)
 app.include_router(admin_router)

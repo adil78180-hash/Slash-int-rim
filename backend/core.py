@@ -31,7 +31,12 @@ load_dotenv(ROOT_DIR / ".env")
 MONGO_URL = os.environ["MONGO_URL"]
 DB_NAME = os.environ["DB_NAME"]
 
-JWT_SECRET = os.environ.get("JWT_SECRET", "flexiwork-dev-secret-change-me")
+JWT_SECRET = os.environ.get(
+    "JWT_SECRET",
+    # Default fallback must be >= 32 bytes to avoid the JWT InsecureKeyLengthWarning
+    # from PyJWT. In production, the operator must set JWT_SECRET explicitly.
+    "slash-interim-development-secret-key-change-me-in-production-please",
+)
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 days
 

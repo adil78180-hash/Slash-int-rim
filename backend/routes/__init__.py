@@ -38,3 +38,9 @@ from routes import (  # noqa: E402,F401
 @api_router.get("/")
 async def root():
     return {"app": "Slash Intérim API", "status": "ok"}
+
+
+@api_router.get("/health")
+async def health():
+    """Kubernetes / Emergent readiness & liveness probe endpoint."""
+    return {"status": "ok"}
