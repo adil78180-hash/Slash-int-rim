@@ -13,8 +13,7 @@ import { Platform } from "react-native";
 // EXPO_PUBLIC_BACKEND_URL. To switch back to a dynamic per-environment URL
 // simply set FORCED_API_URL to `null`.
 // ---------------------------------------------------------------------------
-const FORCED_API_URL: string | null =
-  "https://booking-interim.preview.emergentagent.com";
+const FORCED_API_URL: string | null = null;
 
 const BASE =
   FORCED_API_URL || process.env.EXPO_PUBLIC_BACKEND_URL;
