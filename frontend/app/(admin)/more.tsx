@@ -150,6 +150,23 @@ export default function AdminMore() {
         <Text style={styles.title}>Outils admin</Text>
 
         <Pressable
+          testID="admin-sync-shortcut"
+          onPress={() => router.push("/admin-sync")}
+          style={styles.shortcutCard}
+        >
+          <View style={[styles.shortcutIcon, { backgroundColor: "#8B5CF6" }]}>
+            <Ionicons name="cloud-download" size={22} color="#fff" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.shortcutTitle}>Synchronisation preview → prod</Text>
+            <Text style={styles.shortcutSub}>
+              Importer les données d&apos;un autre environnement en 1 clic
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+        </Pressable>
+
+        <Pressable
           testID="admin-advances-shortcut"
           onPress={() => router.push("/admin-advances")}
           style={styles.shortcutCard}
