@@ -13,7 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { api, Application, Booking, Mission } from "@/src/api/client";
+import { api, API_BASE_URL, Application, Booking, Mission } from "@/src/api/client";
 import { colors, radius, spacing } from "@/src/theme";
 import { formatDateRange, formatDateTime } from "@/src/utils/format";
 import { DateTimeField } from "@/src/components/DateTimeField";
@@ -452,10 +452,17 @@ export default function AdminMissionDetail() {
         <Pressable
           testID="share-mission-btn"
           onPress={() => {
-            const origin =
-              typeof window !== "undefined" && window.location
-                ? window.location.origin
-                : "";
+            // Prefer window.location on web (matches whatever host the user
+            // is browsing from) so shareable links open in the same origin.
+            // On native (Expo Go / TestFlight) there is no window, so we fall
+            // back to the deployed backend URL — which also serves the SPA.
+            let origin = "";
+            if (typeof window !== "undefined" && window.location) {
+              origin = window.location.origin;
+            }
+            if (!origin) {
+              origin = API_BASE_URL;
+            }
             setShareUrl(`${origin}/m/${mission.id}`);
             setCopiedFlash(false);
           }}
