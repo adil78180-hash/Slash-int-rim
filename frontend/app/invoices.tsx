@@ -19,6 +19,7 @@ import { api, API_BASE_URL, loadToken } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, radius, spacing } from "@/src/theme";
 import { formatEuros } from "@/src/utils/format";
+import UploadInvoiceModal from "@/src/components/UploadInvoiceModal";
 
 type Invoice = {
   id: string;
@@ -39,6 +40,9 @@ type Invoice = {
   gocardless_link?: string | null;
   lines: any[];
   created_at: string;
+  is_external?: boolean;
+  has_external_pdf?: boolean;
+  external_filename?: string | null;
 };
 
 const STATUS_VIS: Record<string, { label: string; bg: string; fg: string; icon: any }> = {
@@ -55,6 +59,7 @@ export default function InvoicesScreen() {
   const [items, setItems] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -238,6 +243,14 @@ export default function InvoicesScreen() {
               </>
             )}
           </Pressable>
+          <Pressable
+            testID="upload-invoice-btn"
+            style={[styles.uploadCta]}
+            onPress={() => setUploadOpen(true)}
+          >
+            <Ionicons name="cloud-upload-outline" size={18} color={colors.brandPrimary} />
+            <Text style={styles.uploadCtaTxt}>Téléverser une facture PDF</Text>
+          </Pressable>
         </View>
       )}
 
@@ -287,7 +300,21 @@ export default function InvoicesScreen() {
               <View testID={`invoice-${item.number}`} style={styles.card}>
                 <View style={styles.cardTop}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.cardTitle}>{item.number}</Text>
+                    <View style={styles.cardTitleRow}>
+                      <Text style={styles.cardTitle}>{item.number}</Text>
+                      {item.is_external ? (
+                        <View style={styles.extBadge}>
+                          <Ionicons name="link-outline" size={10} color={colors.brandPrimary} />
+                          <Text style={styles.extBadgeTxt}>Externe</Text>
+                        </View>
+                      ) : null}
+                      {item.status === "payment_pending" ? (
+                        <View style={[styles.extBadge, { backgroundColor: "#635BFF22", borderColor: "#635BFF" }]}>
+                          <Ionicons name="card" size={10} color="#635BFF" />
+                          <Text style={[styles.extBadgeTxt, { color: "#635BFF" }]}>Stripe en cours</Text>
+                        </View>
+                      ) : null}
+                    </View>
                     <Text style={styles.cardSub}>
                       {item.company_name} · {new Date(item.period_start).toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}
                     </Text>
@@ -363,6 +390,12 @@ export default function InvoicesScreen() {
           }}
         />
       )}
+
+      <UploadInvoiceModal
+        visible={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        onCreated={() => load()}
+      />
     </SafeAreaView>
   );
 }
@@ -447,4 +480,31 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   btnPrimaryTxt: { color: colors.onBrandPrimary, fontWeight: "700", fontSize: 12 },
+  cardTitleRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
+  extBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: colors.brandSecondary,
+    borderWidth: 1,
+    borderColor: colors.brandPrimary,
+  },
+  extBadgeTxt: { color: colors.brandPrimary, fontSize: 10, fontWeight: "800" },
+  uploadCta: {
+    marginTop: spacing.sm,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    borderWidth: 2,
+    borderStyle: "dashed",
+    borderColor: colors.brandPrimary,
+    backgroundColor: colors.brandSecondary,
+  },
+  uploadCtaTxt: { color: colors.brandPrimary, fontWeight: "700", fontSize: 13 },
 });

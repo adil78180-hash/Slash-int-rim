@@ -278,6 +278,24 @@ class InvoiceOut(BaseModel):
     gocardless_link: Optional[str] = None
     created_at: datetime
     updated_at: datetime
+    is_external: Optional[bool] = False
+    external_filename: Optional[str] = None
+    has_external_pdf: Optional[bool] = False
+
+
+class ExternalInvoiceIn(BaseModel):
+    number: Optional[str] = None
+    company_id: Optional[str] = None
+    company_name: Optional[str] = None
+    period_start: datetime
+    period_end: datetime
+    subtotal_ht: float = Field(..., ge=0)
+    vat_rate: float = Field(0.20, ge=0, le=1)
+    total_ttc: float = Field(..., ge=0)
+    notes: Optional[str] = None
+    external_pdf_base64: str
+    external_filename: Optional[str] = None
+    status: Optional[str] = None  # default "issued"
 
 
 class GenerateInvoicesIn(BaseModel):

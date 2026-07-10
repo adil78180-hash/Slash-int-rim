@@ -150,6 +150,23 @@ export default function AdminMore() {
         <Text style={styles.title}>Outils admin</Text>
 
         <Pressable
+          testID="admin-stripe-shortcut"
+          onPress={() => router.push("/admin-stripe")}
+          style={styles.shortcutCard}
+        >
+          <View style={[styles.shortcutIcon, { backgroundColor: "#635BFF" }]}>
+            <Ionicons name="card" size={22} color="#fff" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.shortcutTitle}>Paiements Stripe</Text>
+            <Text style={styles.shortcutSub}>
+              Suivi des paiements en carte / SEPA effectués par les entreprises
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+        </Pressable>
+
+        <Pressable
           testID="admin-sync-shortcut"
           onPress={() => router.push("/admin-sync")}
           style={styles.shortcutCard}

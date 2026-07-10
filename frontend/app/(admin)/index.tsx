@@ -44,19 +44,22 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
+  const [stripe, setStripe] = useState<{ total_paid_eur: number; pending_eur: number; counts: Record<string, number> } | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [s, t, ts, tc] = await Promise.all([
+      const [s, t, ts, tc, sp] = await Promise.all([
         api<Stats>("/admin/stats"),
         api<Trends>(`/admin/trends?days=${days}`),
         api<{ items: TopItem[] }>("/admin/top-sectors"),
         api<{ items: TopItem[] }>("/admin/top-cities"),
+        api<any>("/admin/payments/stats").catch(() => null),
       ]);
       setStats(s);
       setTrends(t);
       setTopSectors(ts.items);
       setTopCities(tc.items);
+      setStripe(sp);
     } catch {
       // ignore
     } finally {
@@ -217,6 +220,27 @@ export default function AdminDashboard() {
             <Ionicons name="trending-up" size={32} color={colors.onBrandPrimary} />
           </View>
         </View>
+
+        {/* Stripe widget */}
+        <Pressable
+          onPress={() => router.push("/admin-stripe")}
+          style={stripeStyles.card}
+          testID="kpi-stripe"
+        >
+          <View style={stripeStyles.iconBox}>
+            <Ionicons name="card" size={22} color="#fff" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={stripeStyles.label}>Paiements Stripe</Text>
+            <Text style={stripeStyles.value}>
+              {(stripe?.total_paid_eur ?? 0).toLocaleString("fr-FR")} €
+            </Text>
+            <Text style={stripeStyles.sub}>
+              {stripe?.counts?.succeeded ?? 0} payés · {(stripe?.pending_eur ?? 0).toFixed(2)} € en attente
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+        </Pressable>
 
         {/* Quick actions */}
         <View style={styles.quickRow}>
@@ -558,3 +582,28 @@ function DebugRow({ label, value }: { label: string; value: string }) {
     </View>
   );
 }
+
+const stripeStyles = StyleSheet.create({
+  card: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: spacing.md,
+  },
+  iconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#635BFF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  label: { color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" },
+  value: { color: colors.onSurface, fontSize: 20, fontWeight: "800", marginTop: 2 },
+  sub: { color: colors.onSurfaceTertiary, fontSize: 11, marginTop: 2 },
+});

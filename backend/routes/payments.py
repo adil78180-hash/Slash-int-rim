@@ -1,13 +1,4 @@
-"""/api/payments/* — Stripe Checkout integration for invoice payments.
-
-Flow:
-  1. Company clicks "Pay invoice" -> POST /api/payments/checkout-session
-  2. Backend creates a Stripe Checkout Session with mode="payment",
-     line_items reflecting the invoice, and payment_method_types = card + sepa_debit.
-  3. Client opens session.url in a WebView / new tab.
-  4. Stripe fires webhook events -> POST /api/payments/webhook
-  5. On payment_intent.succeeded, invoice is marked as "paid".
-"""
+"""/api/payments/* — Stripe Checkout integration for invoice payments."""
 import os
 from typing import Optional
 
@@ -15,8 +6,8 @@ import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from core import db, get_current_user, log_activity
-from routes import api_router
+from core import db, get_current_user, log_activity, require_admin
+from routes import admin_router, api_router
 
 stripe.api_key = os.environ.get("STRIPE_API_KEY", "sk_test_emergent")
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
@@ -212,3 +203,48 @@ async def stripe_webhook(request: Request):
             )
 
     return {"received": True}
+
+
+# --------------------------- Admin endpoints ---------------------------
+@admin_router.get("/payments")
+async def admin_list_payments(admin=Depends(require_admin)):
+    """List every Stripe payment attempt made against invoices."""
+    docs = (
+        await db.stripe_payments.find({}, {"_id": 0})
+        .sort("_id", -1)
+        .to_list(500)
+    )
+    # Enrich with invoice info
+    inv_ids = list({d.get("invoice_id") for d in docs if d.get("invoice_id")})
+    invoices = {}
+    if inv_ids:
+        async for i in db.invoices.find(
+            {"id": {"$in": inv_ids}}, {"_id": 0, "id": 1, "number": 1, "company_name": 1, "total_ttc": 1}
+        ):
+            invoices[i["id"]] = i
+    for d in docs:
+        inv = invoices.get(d.get("invoice_id"))
+        if inv:
+            d["invoice_number"] = inv.get("number")
+            d["company_name"] = inv.get("company_name") or d.get("company_name")
+    return {"items": docs, "total": len(docs)}
+
+
+@admin_router.get("/payments/stats")
+async def admin_payments_stats(admin=Depends(require_admin)):
+    """Aggregate Stripe payment KPIs for the admin dashboard."""
+    counts = {"created": 0, "completed": 0, "succeeded": 0, "failed": 0}
+    total_paid_cents = 0
+    pending_cents = 0
+    async for d in db.stripe_payments.find({}, {"_id": 0}):
+        s = d.get("status", "created")
+        counts[s] = counts.get(s, 0) + 1
+        if s == "succeeded":
+            total_paid_cents += int(d.get("amount_cents", 0))
+        elif s in {"created", "completed"}:
+            pending_cents += int(d.get("amount_cents", 0))
+    return {
+        "counts": counts,
+        "total_paid_eur": round(total_paid_cents / 100, 2),
+        "pending_eur": round(pending_cents / 100, 2),
+    }
