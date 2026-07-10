@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, radius, spacing } from "@/src/theme";
@@ -20,7 +20,16 @@ type Role = "candidate" | "company";
 
 export default function Register() {
   const { signUp } = useAuth();
-  const [role, setRole] = useState<Role>("candidate");
+  const params = useLocalSearchParams<{ role?: string; redirect?: string }>();
+  const initialRole: Role = params?.role === "company" ? "company" : "candidate";
+  const [role, setRole] = useState<Role>(initialRole);
+
+  // Update role if the query param changes (e.g. deep-link navigation).
+  useEffect(() => {
+    if (params?.role === "company" && role !== "company") setRole("company");
+    if (params?.role === "candidate" && role !== "candidate") setRole("candidate");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params?.role]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
@@ -43,7 +52,12 @@ export default function Register() {
         city: city || undefined,
         phone: phone || undefined,
       });
-      router.replace("/(tabs)");
+      const redirect = typeof params?.redirect === "string" ? params.redirect : null;
+      if (redirect) {
+        router.replace(redirect as any);
+      } else {
+        router.replace("/(tabs)");
+      }
     } catch (e: any) {
       setError(e.message || "Erreur d'inscription");
     } finally {
