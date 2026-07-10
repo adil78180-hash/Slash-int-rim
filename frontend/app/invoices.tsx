@@ -166,6 +166,38 @@ export default function InvoicesScreen() {
     }
   };
 
+  const payWithStripe = async (inv: Invoice) => {
+    setBusy(true);
+    try {
+      const origin =
+        Platform.OS === "web" && typeof window !== "undefined"
+          ? window.location.origin
+          : API_BASE_URL;
+      const res = await api<{ session_id: string; url: string }>(
+        "/payments/checkout-session",
+        {
+          method: "POST",
+          body: {
+            invoice_id: inv.id,
+            success_url: `${origin}/invoices?paid=1`,
+            cancel_url: `${origin}/invoices?cancel=1`,
+          },
+        }
+      );
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        window.location.href = res.url;
+      } else {
+        // On native, open the Stripe URL in the system browser
+        const Linking = await import("expo-linking");
+        await Linking.openURL(res.url);
+      }
+    } catch (e: any) {
+      Alert.alert("Paiement", e.message || "Impossible de démarrer le paiement");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // Aggregate stats for admin
   const totalCA = items.reduce((a, b) => a + (b.status === "paid" ? b.total_ttc : 0), 0);
   const totalEnAttente = items.reduce((a, b) => a + (b.status === "issued" ? b.total_ttc : 0), 0);
@@ -290,6 +322,16 @@ export default function InvoicesScreen() {
                     <Ionicons name="document-text" size={14} color={colors.brandPrimary} />
                     <Text style={styles.btnGhostTxt}>Aperçu PDF</Text>
                   </Pressable>
+                  {isCompany && item.status !== "paid" && item.status !== "cancelled" && (
+                    <Pressable
+                      testID={`pay-stripe-${item.id}`}
+                      style={[styles.btnPrimary, { backgroundColor: "#635BFF" }]}
+                      onPress={() => payWithStripe(item)}
+                    >
+                      <Ionicons name="card" size={14} color="#fff" />
+                      <Text style={[styles.btnPrimaryTxt, { color: "#fff" }]}>Payer maintenant</Text>
+                    </Pressable>
+                  )}
                   {isAdmin && item.status === "draft" && (
                     <Pressable style={styles.btnPrimary} onPress={() => setStatus(item.id, "issued")}>
                       <Ionicons name="paper-plane" size={14} color={colors.onBrandPrimary} />

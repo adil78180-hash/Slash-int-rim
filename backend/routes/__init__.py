@@ -32,6 +32,7 @@ from routes import (  # noqa: E402,F401
     admin_contracts,
     admin_data,
     admin_export,
+    payments,
 )
 
 
