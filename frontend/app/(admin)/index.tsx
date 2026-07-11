@@ -242,6 +242,25 @@ export default function AdminDashboard() {
           <Ionicons name="chevron-forward" size={18} color={colors.muted} />
         </Pressable>
 
+        {/* Presentation & simulator public link */}
+        <Pressable
+          onPress={() => router.push("/entreprises")}
+          style={presentationStyles.card}
+          testID="kpi-presentation"
+        >
+          <View style={presentationStyles.iconBox}>
+            <Ionicons name="megaphone" size={22} color={colors.onBrandPrimary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={presentationStyles.label}>Page prospects entreprises</Text>
+            <Text style={presentationStyles.value}>Présentation & simulateur</Text>
+            <Text style={presentationStyles.sub}>
+              Lien public à partager · /entreprises
+            </Text>
+          </View>
+          <Ionicons name="share-social-outline" size={18} color={colors.brandPrimary} />
+        </Pressable>
+
         {/* Quick actions */}
         <View style={styles.quickRow}>
           <Pressable
@@ -605,5 +624,30 @@ const stripeStyles = StyleSheet.create({
   },
   label: { color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" },
   value: { color: colors.onSurface, fontSize: 20, fontWeight: "800", marginTop: 2 },
+  sub: { color: colors.onSurfaceTertiary, fontSize: 11, marginTop: 2 },
+});
+
+const presentationStyles = StyleSheet.create({
+  card: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.brandSecondary,
+    borderWidth: 1,
+    borderColor: colors.brandPrimary,
+    marginBottom: spacing.md,
+  },
+  iconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.brandPrimary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  label: { color: colors.onBrandSecondary, fontSize: 11, fontWeight: "700", textTransform: "uppercase" },
+  value: { color: colors.onSurface, fontSize: 16, fontWeight: "800", marginTop: 2 },
   sub: { color: colors.onSurfaceTertiary, fontSize: 11, marginTop: 2 },
 });

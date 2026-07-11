@@ -154,10 +154,21 @@ export default function Login() {
             <Text style={styles.signupTxt}>Pas encore de compte ?</Text>
             <Link href="/(auth)/register" asChild>
               <Pressable testID="goto-register-link">
-                <Text style={styles.signupLink}> S'inscrire</Text>
+                <Text style={styles.signupLink}> S&apos;inscrire</Text>
               </Pressable>
             </Link>
           </View>
+
+          {/* Public presentation page for prospective client companies */}
+          <Link href="/entreprises" asChild>
+            <Pressable testID="goto-presentation-link" style={styles.presentationBtn}>
+              <Ionicons name="business-outline" size={18} color={colors.brandPrimary} />
+              <Text style={styles.presentationBtnTxt}>
+                Vous êtes une entreprise ? Voir la présentation & simulateur
+              </Text>
+              <Ionicons name="arrow-forward" size={16} color={colors.brandPrimary} />
+            </Pressable>
+          </Link>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -212,4 +223,23 @@ const styles = StyleSheet.create({
   signupRow: { flexDirection: "row", justifyContent: "center", alignItems: "center" },
   signupTxt: { color: colors.muted, fontSize: 14 },
   signupLink: { color: colors.brandPrimary, fontWeight: "700", fontSize: 14 },
+  presentationBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingVertical: 14,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.brandPrimary,
+    backgroundColor: colors.brandSecondary,
+  },
+  presentationBtnTxt: {
+    color: colors.brandPrimary,
+    fontWeight: "800",
+    fontSize: 13,
+    flexShrink: 1,
+    textAlign: "center",
+  },
 });
