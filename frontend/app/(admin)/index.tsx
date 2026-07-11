@@ -261,6 +261,25 @@ export default function AdminDashboard() {
           <Ionicons name="share-social-outline" size={18} color={colors.brandPrimary} />
         </Pressable>
 
+        {/* Candidate presentation public link */}
+        <Pressable
+          onPress={() => router.push("/interimaires")}
+          style={presentationStyles.card}
+          testID="kpi-presentation-candidate"
+        >
+          <View style={presentationStyles.iconBox}>
+            <Ionicons name="people" size={22} color={colors.onBrandPrimary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={presentationStyles.label}>Page prospects intérimaires</Text>
+            <Text style={presentationStyles.value}>Présentation & estimateur</Text>
+            <Text style={presentationStyles.sub}>
+              Lien public à partager · /interimaires
+            </Text>
+          </View>
+          <Ionicons name="share-social-outline" size={18} color={colors.brandPrimary} />
+        </Pressable>
+
         {/* Quick actions */}
         <View style={styles.quickRow}>
           <Pressable

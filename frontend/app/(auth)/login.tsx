@@ -169,6 +169,17 @@ export default function Login() {
               <Ionicons name="arrow-forward" size={16} color={colors.brandPrimary} />
             </Pressable>
           </Link>
+
+          {/* Public presentation page for prospective candidates */}
+          <Link href="/interimaires" asChild>
+            <Pressable testID="goto-candidate-presentation-link" style={styles.presentationBtn}>
+              <Ionicons name="person-outline" size={18} color={colors.brandPrimary} />
+              <Text style={styles.presentationBtnTxt}>
+                Vous êtes intérimaire ? Découvrir Slash Intérim
+              </Text>
+              <Ionicons name="arrow-forward" size={16} color={colors.brandPrimary} />
+            </Pressable>
+          </Link>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
