@@ -31,8 +31,8 @@ import { colors, radius, spacing } from "@/src/theme";
 // -----------------------------------------------------------------------------
 
 const DEFAULT_COEF = 1.8;
-const AGENCY_EMAIL = "contact@slash-interim.fr";
-const AGENCY_PHONE = "+33 1 23 45 67 89";
+const AGENCY_EMAIL = "adil.Kedjouti@slash-interim.com";
+const AGENCY_PHONE = "07 45 37 74 39";
 
 type Service = {
   icon: keyof typeof Ionicons.glyphMap;
