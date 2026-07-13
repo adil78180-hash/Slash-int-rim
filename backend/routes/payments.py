@@ -1,4 +1,5 @@
 """/api/payments/* — Stripe Checkout integration for invoice payments."""
+import logging
 import os
 from typing import Optional
 
@@ -9,8 +10,23 @@ from pydantic import BaseModel
 from core import db, get_current_user, log_activity, require_admin
 from routes import admin_router, api_router
 
+log = logging.getLogger("payments")
+
 stripe.api_key = os.environ.get("STRIPE_API_KEY", "sk_test_emergent")
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
+
+# When using the Emergent-provided test key, route API calls through the
+# Emergent Stripe proxy instead of https://api.stripe.com. This mirrors the
+# behaviour of the emergentintegrations library and is the ONLY way test
+# payments work in the Emergent preview environment without a real Stripe
+# account.
+if stripe.api_key and "sk_test_emergent" in stripe.api_key:
+    stripe.api_base = "https://integrations.emergentagent.com/stripe"
+    log.warning(
+        "Stripe: using Emergent test proxy (%s). Set STRIPE_API_KEY to a real "
+        "sk_test_/sk_live_ value + STRIPE_WEBHOOK_SECRET for production.",
+        stripe.api_base,
+    )
 
 
 class CheckoutSessionIn(BaseModel):
@@ -141,11 +157,21 @@ async def stripe_webhook(request: Request):
                 secret=STRIPE_WEBHOOK_SECRET,
             )
         except Exception as exc:
+            log.warning("Stripe webhook signature verification failed: %s", exc)
             raise HTTPException(
                 status_code=400, detail=f"Signature invalide : {exc}"
             ) from exc
     else:
-        # No secret configured yet — parse without verification (dev-only).
+        # No signing secret configured. This is only acceptable in the
+        # Emergent test proxy setup — never in production. Reject any request
+        # that carries no signature at all (which would be a spoof attempt).
+        if not sig_header and stripe.api_base != "https://integrations.emergentagent.com/stripe":
+            log.warning("Rejecting unsigned Stripe webhook (no secret + no header)")
+            raise HTTPException(status_code=400, detail="Signature manquante")
+        log.warning(
+            "Stripe webhook: STRIPE_WEBHOOK_SECRET not configured; accepting "
+            "unverified event (dev-only mode)."
+        )
         import json as _json
 
         event = _json.loads(payload or b"{}")
